@@ -10,6 +10,8 @@ Direktori ini berisi matriks perencanaan, skenario uji, lembar data pengukuran, 
   Workbook pengujian terperinci yang mencakup seluruh skenario validasi fungsional, pengujian presisi, dan uji performa sortasi real-time.
 - **[`records/stage1_stallguard_bringup_20261114/README.md`](records/stage1_stallguard_bringup_20261114/README.md)**:  
   Rekaman empiris Stage 1 (`stallguard_cli`: homing repeatability 2x, validasi soft-limit, `mode soft` cycle, plot perbandingan Z `ema_shift`, serta replay Rerun `.rrd`).
+- **[`records/stage2_three_motor_bringup_20261119/README.md`](records/stage2_three_motor_bringup_20261119/README.md)**:  
+  Rekaman empiris Stage 2 (3-motor 24 V bring-up X, Z, $\theta$, validasi StallGuard4 & presisi, serta replay Rerun `.rrd`).
 - **[`test_methodology.md`](test_methodology.md)**: Hierarki pengujian V-model (Level 1–4) serta perintah verifikasi otomatis; prosedur verifikasi firmware dan rencana uji bangku juga dirangkum pada [bagian 7 desain motion diagnostics](../architecture/motion_diagnostics_design.md#7-verification-and-bench-plan).
 
 ---

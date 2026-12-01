@@ -8,14 +8,16 @@ Temporary standalone passive firmware profile for aligning mounted AS5600 magnet
 - Uses native **USB-C CDC** exclusively (`USART2` untouched).
 
 ## Interactive / CLI Commands (over USB-C CDC)
+Commands are **lowercase** and case-sensitive (`as5600_tuner_app.c`):
+
 | Command | Purpose |
 | :--- | :--- |
-| `HELLO` / `HELP` | Print profile banner and command list |
-| `STATUS` | Read `RAW`, `CONF`, `SF`, `STATUS` (`MD`/`ML`/`MH`), `AGC` (aim ~64 at 3.3 V), `MAG` for both X and Z |
-| `CONF <x\|z> <sf:2\|4\|8\|16> [hyst:0..3] [fth:0..7]` | Set volatile AS5600 filter parameters and read back `CONF` |
-| `CAPTURE <x\|z> [rate_hz:50..1000] [n:64..4096]` | Capture `n` uniform-cadence NDJSON samples + summary result (directly readable by `analyze_as5600_noise.m`) |
-| `STREAM <x\|z> [rate_hz:10..500]` | Continuous live stream with periodic `AGC`/`MAG`/`STATUS` for magnet airgap alignment |
-| `STOP` | Stop active capture or stream |
+| `hello` / `help` | Print profile banner and command list |
+| `status` | Read `RAW`, `CONF`, `SF`, `STATUS` (`MD`/`ML`/`MH`), `AGC` (aim ~64 at 3.3 V), `MAG` for both X and Z |
+| `conf <x\|z> <sf:2\|4\|8\|16> [hyst:0..3] [fth:0..7]` | Set volatile AS5600 filter parameters and read back `CONF` |
+| `capture <x\|z> [rate_hz:50..1000] [n:64..4096]` | Capture `n` uniform-cadence NDJSON samples + summary result (directly readable by `analyze_as5600_noise.m`) |
+| `stream <x\|z> [rate_hz:10..500]` | Continuous live stream with periodic `AGC`/`MAG`/`STATUS` for magnet airgap alignment |
+| `stop` | Stop active capture or stream |
 
 
 ## Scrutiny Debugger over SEGGER RTT (Channel 0)

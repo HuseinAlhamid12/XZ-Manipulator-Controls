@@ -63,7 +63,7 @@ command. Faulted results stop the sequence. Rejected re-home STATUS is terminal
 and reported as rejected, without waiting for a nonexistent HOME_RESULT.
 SUCCESS plus informational/event bits is still a successful trial; clamped
 results remain excluded from nominal metric populations.
-Readiness requires both home bits and no v1 fault bits (`0x0003E7E2`);
+Readiness requires both home bits and no v1 fault bits (`0x0003E7E2`, defined in `motion_diagnostics.status_bits.FAULT_BITS`);
 command success requires SUCCESS and no fault bits. RX_OVERFLOW events and
 MSCNT_UNQUALIFIED do not invalidate healthy encoder populations; active
 TX_BACKPRESSURE is readiness-blocking.

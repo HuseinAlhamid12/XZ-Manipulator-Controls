@@ -88,10 +88,10 @@ uv run --project VisionSystem python VisionSystem\04_Source_Code\3_test_offline.
 # 1. STM32H723 UART Protocol Emulation Suite (11 test cases, mock server)
 uv run --project VisionSystem python MotorControls\tests\emulation\run_tests.py --mode mock
 
-# 2. AS5600 Host CTest verification
-cmake -S MotorControls\Drivers\AS5600 -B MotorControls\Drivers\AS5600\build -G Ninja
-cmake --build MotorControls\Drivers\AS5600\build
-ctest --test-dir MotorControls\Drivers\AS5600\build --output-on-failure
+# 2. AS5600 Host CTest verification (CMake host branch requires Clang)
+cmake -S MotorControls\Drivers\AS5600 -B MotorControls\Drivers\AS5600\build-host -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+cmake --build MotorControls\Drivers\AS5600\build-host
+ctest --test-dir MotorControls\Drivers\AS5600\build-host --output-on-failure
 ```
 
 ---

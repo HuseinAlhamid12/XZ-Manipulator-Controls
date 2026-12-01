@@ -86,9 +86,9 @@ after release. It never resets the budget for each register or reports a
 late successful transfer as successful. Original transport errors are
 preserved even when their callback also consumed the remaining time.
 
-**This is not a hard wall-clock execution bound.** The pinned STM32F4
-`HAL_I2C_Mem_Read/Write` first use an independent **25 ms BUSY-flag wait**.
-Their polling checks also have tick granularity. An I2C operation with a
+**This is not a hard wall-clock execution bound.** Both STM32F4 and STM32H7
+`HAL_I2C_Mem_Read/Write` implementations first use an independent **25 ms BUSY-flag wait**
+(`I2C_TIMEOUT_BUSY = 25U`). Their polling checks also have tick granularity. An I2C operation with a
 1 ms remaining budget can therefore return much later. Kernel mutex/delay
 rounding and task scheduling add further latency. A stopped HAL tick can
 make polling fail to terminate; use an independent system watchdog for

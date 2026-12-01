@@ -16,15 +16,18 @@ This guide contains **legacy NUCLEO-F446RE example wiring only**. It does not de
 | **PA0** | 10 | **STEP** | Step pulse input |
 | **PA1** | 9 | **DIR** | Direction input |
 | Application-selected GPIO | 16 | **ENN** | Active low; hold high during setup and on a fault |
-| — | 8 | **VMOT** | Motor power supply (12V – 36V DC) |
+| — | 8 | **VMOT** | Motor power supply (4.5 V – 36 V DC per ADI TMC2240 Datasheet Rev. 2, pp. 1, 9; 12–24 V typical) |
 | — | 2 | **VDD** | Logic power supply (3.3V from Nucleo) |
 | — | 1, 7 | **GND** | Ground (common with STM32 GND) |
 
-**Hardware qualification is pending.** Confirm the pin numbering and ratings
-against the actual module. Use an external inactive-high bias on ENN during
-reset and a suitable independent motor-disable mechanism. Do not tie ENN to
-GND when relying on the example's GPIO fault shutdown. Transport initialization
-does not itself guarantee that physical outputs are disabled.
+**Hardware qualification is pending.** Confirm pin numbering and coil order
+against your exact carrier board before wiring: the pin numbers above are for
+a generic MKS carrier, whereas the **BTT TMC2240 V1.0** schematic
+(`TMC2240_V1.0-SCH.pdf`) uses `J1`/`J2` headers with coil pins `BMB1`/`BMB2`/`BMA2`/`BMA1`
+and routes `DIAG0` to top header `J3` Pin 2 (`J1` Pin 6 is `CLK` tied to GND via `R2` 10 kΩ).
+Use an external inactive-high bias on ENN during reset and a suitable independent
+motor-disable mechanism. Do not tie ENN to GND when relying on the example's GPIO
+fault shutdown. Transport initialization does not itself guarantee that physical outputs are disabled.
 
 ### Stepper Motor Wiring (4-Lead Bipolar)
 
@@ -41,7 +44,7 @@ does not itself guarantee that physical outputs are disabled.
 ---
 
 ## 2. Power Supply Recommendations
-- **Motor Voltage (VMOT)**: 12V to 36V DC. Use a minimum 100 µF low-ESR electrolytic capacitor near the driver power pins to absorb inductive voltage spikes.
+- **Motor Voltage (VMOT)**: **4.5 V to 36 V DC** operating (`VS` abs max 41 V per `ADI TMC2240 Datasheet` Rev. 2, pp. 1, 9, 11; 12–24 V typical; `BIGTREETECH TMC2240 v1.0 User Manual` p. 6 recommends active cooling above 24 V or 1.2 A RMS). Use a minimum 100 µF low-ESR electrolytic capacitor near the driver power pins to absorb inductive voltage spikes.
 - **Logic Voltage (VDD)**: Connect directly to 3.3V from the STM32 Nucleo board.
 - Never connect or disconnect the stepper motor while VMOT is energized. Doing so can generate inductive back-EMF spikes that destroy the driver MOSFETs.
 

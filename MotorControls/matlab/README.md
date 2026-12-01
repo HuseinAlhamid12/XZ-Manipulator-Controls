@@ -15,7 +15,7 @@ MotorControls/matlab/
 
 ## Conventions & AI-Agent Workflow
 
-1. **Read-Only Bench Inputs:** Do not duplicate bench captures here. Read directly from `docs/testing/records/<run_dir>/` (`summary.json`, `trials.csv`, `events.jsonl`, `manifest.json`).
+1. **Read-Only Bench Inputs:** Do not duplicate bench captures here. Read directly from `docs/testing/records/<run_dir>/` (`motion-characterize` runs emit `manifest.json`, `events.jsonl`, `trials.csv`, and `summary.json`; Stage 1/2 `stallguard_cli` bring-up runs store `diag_*.log`, `diag_*.json`, `*.png`, and `*.rrd`).
 2. **Plain `.m` Sources of Truth:** Prefer plain `.m` scripts and functions over `.mlx` Live Scripts or binary `.fig` files so changes stay diffable and editable by CLI agents.
 3. **Headless Execution:** Scripts under `scripts/` should accept input/output paths (or default to repo-relative paths) and run non-interactively:
    ```powershell

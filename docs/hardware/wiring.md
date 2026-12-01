@@ -19,7 +19,7 @@ Use the board's silkscreened driver sockets and matching motor output terminals.
 
 `!` in a Klipper pin definition means active-low (for example, `!PF14`). In `MotionFirmware`, `TMC_*0` (`motor=0`, `TIM2`) drives the **Z-axis** on socket `MOTOR1` (Driver 1), `TMC_*1` (`motor=1`, `TIM5`) drives the **X-axis** on socket `MOTOR0` (Driver 0), and `TMC_*2` (`motor=2`) is provisioned for the **Rotation ($\theta$) axis** on socket `MOTOR2_1` (Driver 2) with `TMC_CS2` (`PC6`) and `TMC_ENN2` (`PG5`) initialized HIGH (`GPIO_PIN_SET`) at boot and de-asserted in `Error_Handler` / `fault_safe_shutdown`.
 
-The board routes driver SPI internally. `MotionFirmware` configures the shared **`SPI1`** bus (`PA5` SCK, `PA6` MISO, `PA7` MOSI, Mode 3, 3.125 MHz) and the per-socket chip-select pins in the table; do not run extra SPI wires between the sockets and expansion headers. Configure the installed TMC2240 modules for SPI mode via the under-driver jumpers.
+The board routes driver SPI internally. `MotionFirmware` configures the shared **`SPI1`** bus (`PA5` SCK, `PA6` MISO, `PA7` MOSI, Mode 3, 3.125 MHz — well within the TMC2240 10 MHz SPI ceiling per ADI TMC2240 Datasheet Rev. 2, p. 12) and the per-socket chip-select pins in the table; do not run extra SPI wires between the sockets and expansion headers. Configure the installed TMC2240 modules for SPI mode via the under-driver jumpers.
 
 With power disconnected, insert each module in the socket for its axis and align its pin-1/orientation marking with the board and module documentation. Connect each motor to the matching board output (`MOTOR0` for X, `MOTOR1` for Z, optional `MOTOR2` for theta). Never insert or remove a driver or motor connector while the board is powered.
 
@@ -35,7 +35,7 @@ SKR MOTOR1 ──> Z-axis NEMA 17
 SKR MOTOR2 ──> optional theta motor
 ```
 
-- Feed the board from its `MAIN POWER` input. BTT documents `MAIN POWER` for up to 28 V; 24 V is within that limit.
+- Feed the board from its `MAIN POWER` input. BTT documents `MAIN POWER` for up to 28 V (`BTT_Octopus_pro_EN.pdf` v01.02 V1.0 manual, §1.2, p. 7; verify against the V1.1 board silkscreen/schematic); 24 V is within that limit.
 - Set the motor-supply selector for every used driver socket to `MAIN POWER`. Do not select the separate `MOTOR_POWER` rail for this 24 V setup unless its supply and the installed driver ratings have been checked. The board's higher-voltage option is not a reason to exceed the TMC2240 module rating.
 - Keep the 24 V return, board ground, sensor ground, and any external actuator-supply return at a common reference. Fuse and size wiring for the actual supply and load currents.
 - Do not power a driver from both board and external supplies. With the drivers seated in the SKR sockets, the board supplies the driver modules and motor outputs.
@@ -58,14 +58,14 @@ Provide a regulated 3.3 V supply to each module's `VCC` and `3V3` as required by
 ## 4. Endstops, E-Stop button, and status LED
 
 - The board's X (`Driver 0`) and Z (`Driver 1`) endstop inputs are `PG6` (`STOP0`) and `PG9` (`STOP1`), respectively. These are also the corresponding driver `DIAG` signals. Configure sensorless homing or mechanical endstops deliberately; do not connect both to the same input without checking the board jumper arrangement.
-- **E-Stop / User Button (`B1`)**: Mapped to `PG15` (`STOP7` header `J34`). `STOP7` has an on-board 10 kΩ pull-up (`R28`) to 3.3 V and a 100 Ω / 0.1 µF hardware RC filter (`R32`/`C16`), so it idles safely HIGH (`GPIO_PIN_SET`) even with nothing plugged in and triggers `EXTI15_10_IRQn` when shorted to `GND`.
+- **E-Stop / User Button (`B1`)**: Mapped to `PG15` (`STOP7` header `J34`). `STOP7` has an on-board 10 kΩ pull-up (`R28`) to 3.3 V and a 100 Ω / 0.1 µF hardware RC filter (`R32`/`C16`, `BIGTREETECH Octopus Pro V1.1-sch.pdf`, Sheet 2), so it idles safely HIGH (`GPIO_PIN_SET`) even with nothing plugged in and triggers `EXTI15_10_IRQn` when shorted to `GND`. *(Note: `B1` is a software-polled/EXTI firmware stop, separate from the industrial OMRON PLC E-Stop chain in `Program_Ladder/README.md`.)*
 - **Status / Heartbeat LED (`LD2`)**: Mapped to `PD15` (`FAN5` gate indicator LED `D27`). Note that the board's `PA13` (`WORK_LED`) is intentionally left on `JTMS-SWDIO` so SEGGER J-Link SWD debugging and RTT telemetry are never interrupted.
-- The dedicated `PROBE` connector uses MCU input `PC5`. BTT documents NPN and PNP proximity-switch support on the Octopus Pro (**note:** `PC5` is not yet configured or read in `MotionFirmware`).
+- The dedicated `PROBE` connector uses MCU input `PC5` via an on-board `EL357C` optocoupler (`U16`, `BIGTREETECH Octopus Pro V1.1-sch.pdf`, Sheet 2). BTT documents NPN and PNP proximity-switch support via jumper `J84` (`R188` 12 kΩ pull-up) and requires firmware to enable the **internal pull-down resistor on `PC5`** for both NPN and PNP probes (`BTT_Octopus_pro_EN.pdf` v01.02 V1.0 manual, §2.7, p. 13; confirm against V1.1 schematic). (**Note:** `PC5` is not yet configured or read in `MotionFirmware`.)
 
 ## 5. Host serial connection (`USART2` / Native USB-C CDC)
 
-- **Default motion-profile interface (`USART2`):** The board provides a 2x5 Raspberry Pi `UART2` header (`J26`) wired to `PD5` (`USART2_TX`) and `PD6` (`USART2_RX`), with on-board 120 Ω series protection resistors (`R22`/`R23`). For a 3.3 V USB-UART adapter (or ESP32/host vision link at `115200 8N1`), cross TX/RX (`PD5` -> host RX, `PD6` <- host TX) and connect `GND`; leave the 5 V pins unconnected.
-- **Native USB-C Virtual COM module (`PA11`/`PA12`):** A portable **TinyUSB `USB_OTG_HS` CDC** module is implemented and hardware-verified in [`MotorControls/MotionFirmware/Apps/usb_cdc/`](../../MotorControls/MotionFirmware/Apps/usb_cdc/README.md) (`MotionFirmware_UsbCdc.*` standalone test profile + `add_usb_cdc_module()` CMake helper). It bypasses `PA9` VBUS sensing (`PA9` is `USART1_TX` on `J70`), so USB-C Virtual COM works both under USB bench power (`J68` fitted) and 24 V operation (`J68` removed). See [`Apps/usb_cdc/README.md`](../../MotorControls/MotionFirmware/Apps/usb_cdc/README.md) to drop it into any motion firmware profile.
+- **Default motion-profile interface (`USART2`):** The board provides a 2x5 Raspberry Pi `UART2` header (`J26`) wired directly to `PD5` (`USART2_TX`, `J26` Pin 8) and `PD6` (`USART2_RX`, `J26` Pin 10) (`BIGTREETECH Octopus Pro V1.1-sch.pdf`, Sheet 5). For a 3.3 V USB-UART adapter (or ESP32/host vision link at `115200 8N1`), cross TX/RX (`PD5` -> host RX, `PD6` <- host TX) and connect `GND`; leave the 5 V pins unconnected.
+- **Native USB-C Virtual COM module (`PA11`/`PA12`):** A portable **TinyUSB `USB_OTG_HS` CDC** module is implemented and bench-tested in [`MotorControls/MotionFirmware/Apps/usb_cdc/`](../../MotorControls/MotionFirmware/Apps/usb_cdc/README.md) (`MotionFirmware_UsbCdc.*` standalone test profile + `add_usb_cdc_module()` CMake helper). It bypasses `PA9` VBUS sensing (`PA9` is `USART1_TX` on `J70`), so USB-C Virtual COM works both under USB bench power (`J68` fitted) and 24 V operation (`J68` removed). See [`Apps/usb_cdc/README.md`](../../MotorControls/MotionFirmware/Apps/usb_cdc/README.md) to drop it into any motion firmware profile.
 
 ## 6. SWD debug probe connection (`J72`)
 
@@ -134,8 +134,11 @@ If you use the ST-LINK/V2-1 section of a **NUCLEO-F446RE (`MB1136`)** reflashed 
 
 Keep the 12/24 V vacuum valve on a suitably rated external MOSFET or relay driver with the required flyback protection and a safe default-off state. Do not connect it to a heater or fan output based only on connector similarity.
 
-## 8. Board references
+## 8. Official Hardware References
 
-- [BIGTREETECH Octopus Pro repository](https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro) - V1.1 pinout, schematic, manual, power-selection notes, and revision differences.
-- [Klipper Octopus Pro V1.1 pin configuration](https://github.com/Klipper3d/klipper/blob/master/config/generic-bigtreetech-octopus-pro-v1.1.cfg) - H723 motor, endstop, SPI, and expansion-header mappings.
-- [Octopus Pro V1.1 H723 reference aliases](https://github.com/Frix-x/klippain/blob/c8b3197c6ea2f54bb20a9fff336d4d8fa21e6266/user_templates/mcu_defaults/main/BTT_Octopus_Pro_v1.1.cfg) - SPI driver alias reference.
+- **BIGTREETECH Octopus Pro V1.1:** Bundled schematic [`BIGTREETECH Octopus Pro V1.1-sch.pdf`](../../Hardware/BIGTREETECH-OCTOPUS-Pro/Hardware/BIGTREETECH%20Octopus%20Pro%20V1.1-sch.pdf) (Sheets 1, 2, 5), pinout [`BIGTREETECH Octopus Pro - PIN.pdf`](../../Hardware/BIGTREETECH-OCTOPUS-Pro/Hardware/BIGTREETECH%20Octopus%20Pro%20-%20PIN.pdf), and manual [`BTT_Octopus_pro_EN.pdf`](../../Hardware/BIGTREETECH-OCTOPUS-Pro/BTT_Octopus_pro_EN.pdf) (v01.02). Upstream: [BIGTREETECH Octopus Pro repository](https://github.com/bigtreetech/BIGTREETECH-OCTOPUS-Pro).
+- **STMicroelectronics STM32H723ZET6:** Datasheet `DS13313` (external, not bundled in repo — alternate functions `I2C1` AF4, `I2C4` AF6, `SPI1` AF5, `USART2` AF7, `OTG1_HS` AF10, SWD pins `PA13`/`PA14`/`NRST`) and Reference Manual `RM0468`.
+- **STMicroelectronics NUCLEO-F446RE (`MB1136`):** User Manual `UM1724` Rev. 17 (§7.4.5 & Table 5, pp. 19–20 — `CN4` SWD pinout, `CN2` jumpers, `SB12` NRST isolation).
+- **Analog Devices / Trinamic TMC2240:** Bundled Datasheet Rev. 2 (11/23, `19-101548`) at [`Datasheets/TMC2240/tmc2240_datasheet.pdf`](Datasheets/TMC2240/tmc2240_datasheet.pdf) and [`BIGTREETECH TMC2240 v1.0 User Manual.pdf`](../../Hardware/BIGTREETECH-Stepper-Motor-Driver/TMC2240/Hardware/BIGTREETECH%20TMC2240%20v1.0%20User%20Manual.pdf).
+- **ams-OSRAM / Infineon AS5600:** Bundled Datasheet v1-06 (2018-Jun-20) at [`Datasheets/AS5600/infineon-as5600-datasheet-en.pdf`](Datasheets/AS5600/infineon-as5600-datasheet-en.pdf).
+- **Klipper Reference Mappings:** [Klipper Octopus Pro V1.1 pin configuration](https://github.com/Klipper3d/klipper/blob/master/config/generic-bigtreetech-octopus-pro-v1.1.cfg) and [Octopus Pro V1.1 H723 reference aliases](https://github.com/Frix-x/klippain/blob/c8b3197c6ea2f54bb20a9fff336d4d8fa21e6266/user_templates/mcu_defaults/main/BTT_Octopus_Pro_v1.1.cfg).

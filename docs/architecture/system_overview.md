@@ -13,15 +13,15 @@ The automated quality control and sorting cell integrates three synchronized lay
 1. **Perception & Decision Layer (Host PC - Python / YOLO):**
    - Overhead camera inspection; supported resolution and frame rate depend on the selected camera and host.
    - Real-time detection of electrolytic capacitors moving along the conveyor belt.
-   - Contour analysis / Principal Component Analysis (PCA) for continuous orientation angle calculation ($[0^\circ, 360^\circ)$).
-   - Polarity determination (anode/cathode lead orientation vs can body stripe).
-   - Timestamped object tracking with FIFO debounce to prevent duplicate triggers.
+   - Continuous orientation angle calculation ($[0^\circ, 360^\circ)$) via `cv2.minAreaRect` with PCA-moment fallback (`utils/angle_calculator.py`).
+   - Polarity determination (two-point brightness comparison at 60% half-length along the major axis).
+   - Centroid-based conveyor tracking with a one-shot inspection-line trigger latch per track to prevent duplicate triggers.
    - Default pixel-to-millimeter mapping uses configured per-axis scales and origin offsets. The mapper supports an optional homography, but the live launcher does not load a calibrated homography file.
    - The $\pm 2.5^\circ$ orientation result is covered by synthetic tests; physical accuracy remains unqualified.
    - Packet assembly with CRC16 and transmission via high-speed UART (or planned migration to the portable TinyUSB USB-C CDC module) to the motion controller.
 2. **Motion & Actuation Layer (BTT SKR Octopus Pro V1.1 / STM32H723ZET6):**
    - Physical socket mapping (see [`docs/hardware/wiring.md`](../hardware/wiring.md)): X-axis (`motor=1`, `TIM5`) on `MOTOR0`, Z-axis (`motor=0`, `TIM2`) on `MOTOR1`, and provisioned Rotation ($\theta$-axis, `motor=2`, initialized disabled) on `MOTOR2_1`.
-   - Dual AS5600 magnetic encoders (`0x36`) connected via independent `I2C1` (`PB8`/`PB9` on `J73`) and `I2C4` (`PB6`/`PB7` on `J43`, powered from `J73` `3.3V`), plus shared TMC2240 `SPI1` (`PA5`/`PA6`/`PA7`, Mode 3, 3.125 MHz) and `USART2` (`PD5`/`PD6` on `J26` at `115200 8N1`). Native USB-C CDC (`PA11`/`PA12`, `USB1_OTG_HS` via `Apps/usb_cdc/`) is verified standalone and ready for profile drop-in.
+   - Dual AS5600 magnetic encoders (`0x36`) connected via independent `I2C1` (`PB8`/`PB9` on `J73`) and `I2C4` (`PB6`/`PB7` on `J43`, powered from `J73` `3.3V`), plus shared TMC2240 `SPI1` (`PA5`/`PA6`/`PA7`, Mode 3, 3.125 MHz) and `USART2` (`PD5`/`PD6` on `J26` at `115200 8N1`). Native USB-C CDC (`PA11`/`PA12`, `USB1_OTG_HS` via `Apps/usb_cdc/`) is bench-tested standalone and ready for profile drop-in.
    - The existing diagnostic profile records conveyor Y, class, angle, and correction but does not actuate the vacuum gripper, orientation servo, or `PC5` `PROBE` proximity input.
 3. **Material Handling & Interlocking Layer (OMRON PLC):**
    - Conveyor belt drive control and variable frequency / speed regulation.
@@ -69,8 +69,8 @@ flowchart TD
 - **Processing:**
   - Bounding box inference via trained YOLO weights.
   - Default pixel-to-millimeter mapping uses configured per-axis scales and origin offsets. The mapper supports an optional homography, but the live launcher does not load a calibrated homography file.
-  - Principal Component Analysis (PCA) estimates orientation $\theta \in [0.0^\circ, 360.0^\circ)$. The $\pm 2.5^\circ$ result is covered by synthetic tests; physical accuracy remains unqualified.
-  - Centroid tracking with boundary debounce to queue each capacitor exactly once as it crosses the designated inspection threshold line.
+  - `cv2.minAreaRect` (with PCA-moment fallback) estimates orientation $\theta \in [0.0^\circ, 360.0^\circ)$. The $\pm 2.5^\circ$ result is covered by synthetic ROI tests; physical accuracy remains unqualified.
+  - Centroid tracking with a one-shot inspection-line trigger latch so each tracked capacitor triggers once as it crosses the inspection threshold line.
 - **Outputs:** Framed binary telemetry packet dispatched to STM32.
 
 ### B. Motion Controller Firmware (`MotorControls/MotionFirmware/`)
@@ -86,7 +86,7 @@ flowchart TD
 - Target builds default in `CMakeLists.txt` to `MOTION_DIAG_BOUNDS_CONFIRMED=ON` (`bounds_confirmed=true`, while the host-test fallback in `motion_config.h` is `0`) with `MOTION_DIAG_SAFE_Z_01MM=0` and `MOTION_DIAG_PICK_DEPTH_01MM=0` (dry run). Firmware compilation and host tests do not qualify physical hardware.
 
 ### C. Industrial Conveyor Controller (`Program_Ladder/`)
-- **Target:** OMRON PLC (CP1E / CP2E family) programmed via CX-Programmer.
+- **Target:** OMRON PLC (`CP1E` / `CP1L` / `CP2E` series, see [`Program_Ladder/README.md`](../../Program_Ladder/README.md)) programmed via CX-Programmer. *(Hardware interlock with STM32 is planned for Stage 4.)*
 - **Functions:**
   - Conveyor continuous motion with adjustable indexing.
   - Optical proximity detection for entry, inspection, and bin positions.

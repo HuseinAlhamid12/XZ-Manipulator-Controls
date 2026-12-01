@@ -2,7 +2,7 @@
 
 Machine vision inspection, continuous capacitor orientation tracking, and real-time UART telemetry pipeline for the XZ Manipulator Quality Control cell.
 
-The host pipeline uses a cooperative STM32 diagnostic firmware profile; it does not depend on a FreeRTOS task scheduler. Pixel coordinates are mapped with configured per-axis scale and origin offsets by default. The mapper supports an optional homography, but the live launcher does not load a calibrated homography file.
+The host pipeline uses a cooperative STM32 diagnostic firmware profile; it does not depend on a FreeRTOS task scheduler. Pixel coordinates are mapped with configured per-axis scale factors (`--px-per-mm-x`/`--px-per-mm-y`; origin offsets default to `0` and are not exposed on the live CLI). The mapper supports an optional homography, but the live launcher does not load a calibrated homography file.
 
 ---
 
@@ -10,20 +10,20 @@ The host pipeline uses a cooperative STM32 diagnostic firmware profile; it does 
 
 The **VisionSystem** handles overhead automated optical inspection (AOI) of electrolytic capacitors traveling on an industrial conveyor:
 1. **Object Detection:** Detects capacitors using Ultralytics YOLO models.
-2. **Orientation & Polarity Estimation:** Calculates continuous physical orientation across $[0^\circ, 360^\circ)$ using Principal Component Analysis (PCA) and localized polarity strip/lead analysis.
-3. **Spatial Tracking:** Centroid-based conveyor tracking with debounce thresholds to prevent duplicate triggers on moving parts.
-4. **Coordinate Transformation:** Pixel-to-millimeter mapping from camera coordinates $(u, v)$ to conveyor coordinates $(X, Y)$ using configured scale and origin offsets; an optional homography is available through the mapper API.
-5. **Framed Telemetry Dispatch:** Packages target data into 18-byte binary frames with CRC16-CCITT and transmits to the **STM32H723ZET6** (`BIGTREETECH SKR Octopus Pro V1.1`) motion controller over `USART2` (`PD5`/`PD6`).
+2. **Orientation & Polarity Estimation:** Calculates continuous physical orientation across $[0^\circ, 360^\circ)$ using `cv2.minAreaRect` (with PCA-moment fallback when no contour passes filters) and two-point brightness polarity sampling along the major axis.
+3. **Spatial Tracking:** Centroid-based conveyor tracking with a one-shot trigger latch per track when its centroid crosses the inspection line.
+4. **Coordinate Transformation:** Pixel-to-millimeter mapping from camera coordinates $(u, v)$ to conveyor coordinates $(X, Y)$ using configured per-axis scales (origin offsets default to `0`); an optional homography is available through the mapper API.
+5. **Framed Telemetry Dispatch:** Packages target data into 18-byte binary frames with CRC16-CCITT and transmits to the **STM32H723ZET6** (`BIGTREETECH SKR Octopus Pro V1.1`) motion controller over `USART2` (`PD5`/`PD6` on `J26`, per `BIGTREETECH Octopus Pro V1.1-sch.pdf`, Sheet 5).
 
 ```text
  +---------------------+       +---------------------+       +---------------------+
- |  Overhead Camera    |  ➔    |  YOLO Detection &   |  ➔    |  PCA Orientation &  |
- |  (USB Video Stream) |       |  Bounding Box ROI   |       |  Polarity Analyzer  |
+ |  Overhead Camera    |  ->   |  YOLO Detection &   |  ->   |  minAreaRect/PCA    |
+ |  (USB Video Stream) |       |  Bounding Box ROI   |       |  Angle & Polarity   |
  +---------------------+       +---------------------+       +---------------------+
                                                                         |
  +---------------------+       +---------------------+                 v
- | STM32H723ZET6 (SKR) |      |  Framed UART Packet |      |  Spatial Conveyor   |
- | (Cooperative Diag.) |       |  (18B + CRC16)      |       |  Tracker & Debounce |
+ | STM32H723ZET6 (SKR) |  <-   |  Framed UART Packet |  <-   |  Spatial Conveyor   |
+ | (Cooperative Diag.) |       |  (18B + CRC16)      |       |  Tracker (One-Shot) |
  +---------------------+       +---------------------+       +---------------------+
 ```
 
@@ -43,15 +43,15 @@ VisionSystem/
 │   ├── 2_evaluate.py              # Precision, recall, and mAP evaluation
 │   ├── 3_test_offline.py          # Offline batch validation on test images
 │   ├── 4_detect_realtime.py       # Live camera detection, tracking, and binary UART streaming
-│   ├── 5_test_single_image.py     # Single image test with annotated overlay
-│   ├── 6_test_video.py            # Video stream simulation test
-│   ├── 7_test_frame_read.py       # Camera acquisition latency benchmark
-│   ├── diagnostik_uart.py         # Serial port loopback and diagnosis utility
-│   ├── test_uart_esp32.py         # Auxiliary ESP32 UART bridge test script
-│   ├── firmware_esp32/            # Remediated non-blocking ESP32 serial bridge sketch (RAM log buffer)
+│   ├── 5_test_single_image.py     # Single image test with annotated overlay & optional 18B binary UART send (`--send-uart`)
+│   ├── 6_test_video.py            # Video stream simulation test with 18B binary UART (`--no-uart` for offline)
+│   ├── 7_test_frame_read.py       # Video-file per-frame readability (misread) test with seek-retry
+│   ├── diagnostik_uart.py         # Legacy ESP32 ASCII bridge probe (not loopback, not binary)
+│   ├── test_uart_esp32.py         # UART test utility (18B binary by default; `--esp32-ascii` for legacy ESP32 bridge)
+│   ├── firmware_esp32/            # Remediated non-blocking ESP32 serial bridge sketch (RAM log buffer, ASCII ACKs only)
 │   └── utils/                     # Core vision & transport modules
-│       ├── angle_calculator.py    # Continuous PCA orientation [0°, 360°) & polarity estimation
-│       ├── conveyor_tracker.py    # Centroid tracker with inspection-line FIFO debounce
+│       ├── angle_calculator.py    # Continuous minAreaRect/PCA orientation [0°, 360°) & polarity estimation
+│       ├── conveyor_tracker.py    # Centroid tracker with one-shot inspection-line trigger latch
 │       ├── uart_protocol.py       # 18-byte frame encoder/decoder, CRC16 & pixel-to-mm mapper
 │       ├── vision_command.py      # Runtime angle quantization, wrapping & servo sign conversion
 │       ├── uart_handler.py        # Bounded non-blocking serial owner (KoneksiUART)
@@ -64,13 +64,13 @@ VisionSystem/
 ```
 
 > [!CAUTION]
-> `VisionSystem/SERVO/SERVO.ino` is a legacy standalone bench sketch that still uses the old ASCII `K<id>,S<angle>,R<corr>` format, blocking `delay()` calls, and NVS `Preferences` flash writes on every packet. For ESP32 bridge testing, use the remediated non-blocking [`04_Source_Code/firmware_esp32/firmware_esp32.ino`](04_Source_Code/firmware_esp32/firmware_esp32.ino) instead.
+> `VisionSystem/SERVO/SERVO.ino` is a legacy standalone bench sketch that still uses the old ASCII `K<id>,S<angle>,R<corr>` format, blocking `delay()` calls, and NVS `Preferences` flash writes on every packet. `04_Source_Code/firmware_esp32/firmware_esp32.ino` removes NVS writes and `delay()` and parses 18-byte binary frames, but replies in **ASCII only** (`ACK:...`), so it is for standalone ESP32 bench testing only and will **not** satisfy `4_detect_realtime.py`'s binary `STATUS`/`HOME_RESULT` readiness gate.
 
 ---
 
 ## 3. Environment Setup (using `uv`)
 
-`VisionSystem/pyproject.toml` supports **Python 3.10+** (examples below use Python 3.12). Binary motion diagnostics uses the workspace's shared [`packages/motion_diagnostics`](../packages/motion_diagnostics/README.md) package installed normally via `uv`—never a `sys.path` workaround.
+`VisionSystem/pyproject.toml` supports **Python 3.10+** (examples below use Python 3.12). Binary motion diagnostics uses the workspace's shared [`packages/motion_diagnostics`](../packages/motion_diagnostics/README.md) package installed via `uv` (with a `sys.path` fallback in `utils/diag_receiver.py` if run outside the synced venv).
 
 Run from the **repository root**:
 
@@ -79,6 +79,7 @@ Run from the **repository root**:
 uv sync --project VisionSystem --python 3.12
 
 # 2. Install Ultralytics into the same environment for YOLO camera/model inference
+#    (Note: `ultralytics` is not declared in pyproject.toml; re-run this step after any plain `uv sync`, or use `uv sync --inexact`)
 uv pip install --python VisionSystem\.venv\Scripts\python.exe ultralytics
 
 # 3. Verify offline suites
@@ -92,10 +93,10 @@ uv run --project VisionSystem pytest VisionSystem\tests
 
 ### A. Serial Port Ownership & Non-Blocking Worker Queues
 - **Single Serial Owner:** Pass an explicit STM32 VCOM/UART port such as `--uart-port COM9` (`AUTO` succeeds only when exactly one serial port is present). Do **not** run the [`motion-diag`](../MotorControls/MotionFirmware/tools/diag/README.md) bench CLI and live vision simultaneously on the same port.
-- **Byte-Preserving Admission:** `KoneksiUART.kirim` accepts raw 18-byte `bytes` frames only (text strings are rejected) and reports bounded TX queue admission—**not** confirmed physical motion execution.
+- **Byte-Preserving Admission:** `KoneksiUART.kirim` accepts `bytes` only (text strings raise `TypeError`); frame length and CRC16 are validated in `DiagnosticReceiver.submit` (malformed frames are counted as `admission_failures`), and `kirim` reports bounded TX queue admission—**not** confirmed physical motion execution.
 - **Decoupled Threads:** Background RX, TX, and CSV worker threads (`DiagnosticReceiver`) own all serial I/O and disk writes; detection never calls `readline`, waits for ASCII ACKs, or blocks on motion completion.
 - **Session & Fault Handling:** Queue overflow or sustained serial/disk I/O failure inhibits new picks without crashing inference. Uncertain pick commands are **never** automatically retried. Reconnecting opens a new host session and requires readiness confirmation again.
-- **Telemetry Artifacts:** By default, sessions write `results\vision_diag_<UUID>.csv`, a `.health.json` transport health sidecar (`diagnostic_health` exposes CRC/resync counts, missing completions, and serial/disk backpressure), and a raw `.bin` capture. Pass `csv_path` and a qualified run `config` to customize paths; without a matching qualified config, rows are recorded in CSV but excluded from nominal acceptance metrics.
+- **Telemetry Artifacts:** By default, sessions write `results\vision_diag_<UUID>.csv` (relative to the current working directory), a `.health.json` sidecar (`diagnostic_health` exposes `ready`, `fault`, `queue_overflows`, `send_failures`, `admission_failures`, `decoder_errors`, `record_gaps`, and correlator counts), and a raw `.bin` capture. `4_detect_realtime.py` does not expose `--csv-path` or `--config` flags, so live CLI rows are logged in CSV as unqualified (excluded from nominal acceptance metrics unless invoked programmatically with a qualified `config`).
 
 ### B. Readiness & Fault Bitmask Policy (`v1`)
 - **Gate Before Picks:** An identity-matched homed/`READY` status is required before pick commands are admitted. Only `STATUS` (`0x83`) and `HOME_RESULT` (`0x82`) update readiness; per-command rejections are logged and counted without stalling subsequent objects while awaiting a heartbeat.
@@ -132,6 +133,8 @@ uv run --project VisionSystem python VisionSystem\04_Source_Code\4_detect_realti
 ```
 
 ### Offline Testing & Model Evaluation
+> **Prerequisites:** Trained weights (`03_Models/best.pt`) and the test image dataset (`02_Dataset/.../test/images`) are git-ignored and must be placed locally before running live inference or offline dataset scripts (`3_test_offline.py` writes an empty CSV and exits 0 if the default dataset directory is absent).
+
 ```powershell
 # Offline batch validation on static test images
 uv run --project VisionSystem python VisionSystem\04_Source_Code\3_test_offline.py
@@ -147,7 +150,7 @@ uv run --project VisionSystem python VisionSystem\04_Source_Code\2_evaluate.py
 Run both offline test suites without physical camera or MCU hardware connected:
 
 ```powershell
-# 1. Thesis remediation suite (PCA angle accuracy, 18B CRC16 framing, FIFO debounce, launcher portability)
+# 1. Thesis remediation suite (synthetic ROI continuous angle accuracy, 18B CRC16 framing, tracker trigger, launcher portability)
 uv run --project VisionSystem python VisionSystem\tests\verify_vision_system.py
 
 # 2. Binary diagnostics transport, correlation, readiness bitmask & worker thread tests

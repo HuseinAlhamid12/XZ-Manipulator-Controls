@@ -9,8 +9,8 @@ This directory contains the ladder logic program for the conveyor feeding and so
 The PLC operates as the industrial material handling layer, responsible for:
 - Conveyor belt start/stop and variable speed control.
 - Optical proximity sensing for part presence and arrival gating.
-- Interlocking with the STM32H723ZET6 (`BIGTREETECH SKR Octopus Pro V1.1`) motion controller (handling pickup synchronization, busy signals, and cycle completion).
-- Emergency stop (E-STOP) hardware safety trip and fault monitoring.
+- Interlocking with the STM32H723ZET6 (`BIGTREETECH SKR Octopus Pro V1.1`) motion controller (pickup synchronization, busy signals, and cycle completion — **planned for Stage 4**; not yet implemented in `MotionFirmware`).
+- Emergency stop (E-STOP) hardware safety trip and fault monitoring *(industrial PLC E-Stop chain, separate from the MCU's `B1`/`PG15` firmware stop button in `docs/hardware/wiring.md`)*.
 
 ---
 
@@ -24,9 +24,9 @@ The PLC operates as the industrial material handling layer, responsible for:
 
 ## 3. Supported Hardware & Software
 
-- **Programming Environment:** OMRON CX-One / CX-Programmer (v9.x or higher)
-- **Target PLC Families:** OMRON CP1E / CP1L / CP2E series
-- **Communication Interface:** USB (Toolbus) / Host Link (RS-232C) / Ethernet
+- **Programming Environment:** OMRON CX-One / CX-Programmer ([`CSM_CX-Programmer_DS_E_12_1`](https://www.ia.omron.com/data_pdf/cat/cx-programmer_ds_e_12_1.pdf))
+- **Target PLC Families:** OMRON `CP1E` / `CP1L` / `CP2E` series ([`CP1L Operation Manual W462`](https://assets.omron.eu/downloads/latest/manual/en/w462_cp1l_cpu_unit_operation_manual_en.pdf), [`CP2E Datasheet P145`](https://files.omron.eu/downloads/latest/datasheet/en/p145_cp2e_datasheet_en.pdf))
+- **Communication Interface:** Built-in USB peripheral port / RS-232C (Host Link) / Ethernet (model-dependent)
 
 ---
 
@@ -55,7 +55,7 @@ The PLC operates as the industrial material handling layer, responsible for:
 
 ---
 
-## 5. Typical I/O Memory Allocation
+## 5. Typical I/O Memory Allocation *(Design Reference)*
 
 | Address | Type | Function | Device / Destination |
 | :--- | :--- | :--- | :--- |
