@@ -43,7 +43,6 @@ sys.path.append(str(ROOT_DIR / "04_Source_Code"))
 from utils.angle_calculator import evaluasi_qc_dan_servo, gambar_anotasi
 from utils.uart_handler import KoneksiUART
 from utils.uart_protocol import (
-    encode_detection_packet,
     format_ascii_debug,
     PixelToConveyorMapper
 )
@@ -257,27 +256,23 @@ def run_video_test(args):
 
                     if uart:
                         if args.legacy_uart:
-                            msg_to_send = obj['uart_msg']
-                            berhasil = uart.kirim(msg_to_send, force=True)
-                        else:
-                            pkt = encode_detection_packet(
-                                obj_id=obj['track_id'],
-                                class_id=obj['class_id'],
-                                x_mm=x_mm,
-                                y_mm=y_mm,
-                                angle_deg=obj['angle'],
-                                servo_correction_deg=obj['correction']
-                            )
-                            berhasil = uart.kirim(pkt.decode('latin-1') if isinstance(pkt, bytes) else pkt, force=True)
+                            print("    [UART] --legacy-uart ASCII tidak didukung oleh KoneksiUART biner; mengirim paket biner 18-byte.")
+                        berhasil = uart.kirim_deteksi(
+                            obj_id=obj['track_id'],
+                            class_id=obj['class_id'],
+                            x_mm=x_mm,
+                            y_mm=y_mm,
+                            angle_deg=obj['angle'],
+                            servo_correction_deg=obj['correction'],
+                            force=True,
+                        )
 
                         if berhasil:
                             dbg = format_ascii_debug(obj['track_id'], obj['class_id'], x_mm, y_mm, obj['angle'], obj['correction'])
                             print(f"    [UART -> STM32] Frame {frame_count:>5} Track #{obj['track_id']}: {dbg.strip()}")
-
-                        ack = uart.baca_respon()
-                        if ack:
-                            esp32_ack = ack
-                            print(f"    [STM32 -> PC  ] Balasan: {ack}")
+                            esp32_ack = "QUEUED"
+                        else:
+                            esp32_ack = "NOT_READY_OR_REJECTED"
 
                     hasil_rekap.append([
                         total_deteksi, frame_count,
@@ -304,13 +299,24 @@ def run_video_test(args):
                     total_deteksi += 1
                     esp32_ack = ""
                     if uart:
-                        berhasil = uart.kirim(det['uart_msg'])
+                        x1, y1, x2, y2 = det['bbox']
+                        cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+                        x_mm, y_mm = coord_mapper.pixel_to_mm(cx, cy)
+                        berhasil = uart.kirim_deteksi(
+                            obj_id=total_deteksi,
+                            class_id=det['class_id'],
+                            x_mm=x_mm,
+                            y_mm=y_mm,
+                            angle_deg=det['angle'],
+                            servo_correction_deg=det['correction'],
+                            force=True,
+                        )
                         if berhasil:
-                            print(f"    [UART -> ESP32] Frame {frame_count:>5}: {det['uart_msg'].strip()}")
-                        ack = uart.baca_respon()
-                        if ack:
-                            esp32_ack = ack
-                            print(f"    [ESP32 -> PC  ] Balasan: {ack}")
+                            dbg = format_ascii_debug(total_deteksi, det['class_id'], x_mm, y_mm, det['angle'], det['correction'])
+                            print(f"    [UART -> STM32] Frame {frame_count:>5}: {dbg.strip()}")
+                            esp32_ack = "QUEUED"
+                        else:
+                            esp32_ack = "NOT_READY_OR_REJECTED"
 
                     hasil_rekap.append([
                         total_deteksi, frame_count,

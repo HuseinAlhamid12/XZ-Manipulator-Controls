@@ -30,7 +30,7 @@
  *   Byte 6-7  : X position mm  (int16_t * 10, little-endian)
  *   Byte 8-9  : Y position mm  (int16_t * 10, little-endian)
  *   Byte 10-11: Angle deg      (int16_t * 10, little-endian, 0-3600)
- *   Byte 12-13: Servo corr deg (int16_t * 10, little-endian, 0-1800)
+ *   Byte 12-13: Servo corr deg (int16_t * 10, little-endian, signed -1800 to +1800)
  *   Byte 14-15: CRC16-CCITT    (little-endian)
  *   Byte 16-17: Tail           (0x0D 0x0A)
  *
@@ -54,7 +54,7 @@
  *       int16_t  x_mm_x10;      // X position in mm * 10
  *       int16_t  y_mm_x10;      // Y position in mm * 10
  *       int16_t  angle_x10;     // Orientation angle in deg * 10 (0-3600)
- *       int16_t  servo_corr_x10;// Servo correction in deg * 10 (0-1800)
+ *       int16_t  servo_corr_x10;// Servo correction in deg * 10 (signed -1800 to +1800)
  *   } VisionPacket_t;
  *
  *   // Usage with FreeRTOS:
@@ -65,6 +65,7 @@
  * ==============================================================================
  */
 
+#include <math.h>
 #include <ESP32Servo.h>
 
 // =============================================================================
@@ -287,7 +288,7 @@ void processBinaryPacket(const uint8_t* pkt) {
     return;
   }
 
-  if (classId == 1 && koreksi < 1.0f) {
+  if (classId == 1 && fabsf(koreksi) < 1.0f) {
     // === ELCO BENAR (PASS) ===
     digitalWrite(PIN_LED_PASS, HIGH);
     digitalWrite(PIN_LED_FAIL, LOW);
@@ -303,7 +304,7 @@ void processBinaryPacket(const uint8_t* pkt) {
     currentState = STATE_LED_PASS_ON;
     stateStartMs = millis();
 
-  } else if (classId == 2 || koreksi >= 1.0f) {
+  } else if (classId == 2 || fabsf(koreksi) >= 1.0f) {
     // === ELCO SALAH (REORIENTASI) ===
     digitalWrite(PIN_LED_PASS, LOW);
     digitalWrite(PIN_LED_FAIL, HIGH);

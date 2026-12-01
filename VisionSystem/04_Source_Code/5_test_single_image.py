@@ -94,15 +94,25 @@ def test_single(args):
         if args.send_uart:
             uart = KoneksiUART(port=args.uart_port, baudrate=args.baudrate)
             if uart.is_connected:
-                uart.kirim(uart_msg, force=True)
-                print(f"\n[UART -> ESP32] Berhasil mengirim koreksi: {uart_msg.strip()}")
-                time.sleep(0.3)
-                ack = uart.baca_respon()
-                if ack:
-                    print(f"[ESP32 -> UART] Respon Balasan: {ack}")
+                cx = (xyxy[0] + xyxy[2]) / 2.0
+                cy = (xyxy[1] + xyxy[3]) / 2.0
+                admitted = uart.kirim_deteksi(
+                    obj_id=idx,
+                    class_id=cls_id,
+                    x_mm=cx / 5.0,
+                    y_mm=cy / 5.0,
+                    angle_deg=sudut_act,
+                    servo_correction_deg=kor_servo,
+                    force=True,
+                )
+                if admitted:
+                    print(f"\n[UART -> STM32] Paket biner 18-byte masuk antrean TX (obj={idx}, angle={sudut_act:.1f}°, corr={kor_servo:+.1f}°)")
+                else:
+                    health = uart.diagnostic_health
+                    print(f"\n[UART -> STM32] Paket ditolak antrean (ready={health.get('ready')}, admission_failures={health.get('admission_failures')})")
                 uart.tutup()
             else:
-                print(f"\n[UART] Gagal terhubung ke ESP32 ({uart.port}). Cek kabel USB atau port COM.")
+                print(f"\n[UART] Gagal terhubung ke {uart.port_requested}. Cek kabel USB atau port COM.")
 
     out_p = Path(args.output)
     out_p.parent.mkdir(parents=True, exist_ok=True)
