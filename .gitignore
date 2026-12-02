@@ -175,6 +175,7 @@ runs/
 .idea/
 .zed/*
 !.zed/tasks.json
+!.zed/settings.json
 *.swp
 *.swo
 *~

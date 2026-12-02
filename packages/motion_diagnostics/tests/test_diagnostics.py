@@ -112,6 +112,7 @@ def test_deployed_encoder_randomized_equality():
         "deployed_protocol",
         ROOT / "VisionSystem" / "04_Source_Code" / "utils" / "uart_protocol.py",
     )
+    assert spec is not None and spec.loader is not None
     deployed = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(deployed)
     rng = random.Random(52)

@@ -202,7 +202,7 @@ def hitung_sudut_kontur(roi_bgr: np.ndarray) -> float:
     return round(sudut_360, 2)
 
 
-def evaluasi_qc_dan_servo(class_id: int, class_name: str, roi_bgr: np.ndarray = None, sudut_manual: float = None):
+def evaluasi_qc_dan_servo(class_id: int, class_name: str, roi_bgr: np.ndarray | None = None, sudut_manual: float | None = None):
     """
     Menentukan status QC, deviasi sudut, koreksi putaran micro-servo (CW),
     serta format framing UART ke ESP32.

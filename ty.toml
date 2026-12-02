@@ -1,0 +1,29 @@
+[environment]
+python = "VisionSystem/.venv"
+extra-paths = [
+    "VisionSystem/04_Source_Code",
+    "packages/motion_diagnostics/src",
+    "MotorControls/MotionFirmware/tools/diag/src",
+]
+
+[src]
+exclude = [
+    "Hardware/**",
+    "MotorControls/Drivers/**",
+    "legacy/**",
+]
+
+[[overrides]]
+include = [
+    "VisionSystem/04_Source_Code/1_train.py",
+    "VisionSystem/04_Source_Code/2_evaluate.py",
+    "VisionSystem/04_Source_Code/3_test_offline.py",
+    "VisionSystem/04_Source_Code/4_detect_realtime.py",
+    "VisionSystem/04_Source_Code/5_test_single_image.py",
+    "VisionSystem/04_Source_Code/6_test_video.py",
+    "MotorControls/MotionFirmware/tools/stallguard_to_rerun.py",
+]
+
+[overrides.rules]
+# Optional training/visualization deps (torch, ultralytics, rerun) are not installed in the base venv
+import-not-found = "ignore"

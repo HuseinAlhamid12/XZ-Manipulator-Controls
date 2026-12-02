@@ -28,6 +28,7 @@ import time
 import csv
 import argparse
 from pathlib import Path
+from typing import Any
 
 if sys.stdout.encoding != 'utf-8':
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
@@ -125,7 +126,7 @@ def run_video_test(args):
     video_writer = None
     if args.save_video:
         out_video_path = out_dir / f"result_{video_path.stem}.mp4"
-        fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+        fourcc = cv2.VideoWriter.fourcc(*'mp4v')
         video_writer = cv2.VideoWriter(
             str(out_video_path), fourcc, video_fps,
             (video_width, video_height)
@@ -209,7 +210,7 @@ def run_video_test(args):
             t_inf_ms = (time.perf_counter() - t0) * 1000.0
 
             annotated_frame = frame.copy()
-            frame_detections = []
+            frame_detections: list[dict[str, Any]] = []
 
             for r in results:
                 for idx_b, box in enumerate(r.boxes):

@@ -249,6 +249,7 @@ class TestUARTProtocol(unittest.TestCase):
 
         decoded = decode_detection_packet(pkt)
         self.assertIsNotNone(decoded, "Valid packet decoded as None")
+        assert decoded is not None
 
         self.assertEqual(decoded['msg_type'], 0x01)
         self.assertEqual(decoded['obj_id'], 42)
@@ -292,6 +293,7 @@ class TestUARTProtocol(unittest.TestCase):
 
         decoded = decode_detection_packet(pkt)
         self.assertIsNotNone(decoded)
+        assert decoded is not None
         self.assertEqual(decoded['msg_type'], 0x02)
         self.assertEqual(decoded['obj_id'], 7)
 
@@ -656,6 +658,7 @@ class TestIntegration(unittest.TestCase):
             # Decode and verify
             decoded = decode_detection_packet(pkt)
             self.assertIsNotNone(decoded, f"Failed to decode packet for angle {target_angle}")
+            assert decoded is not None
             self.assertAlmostEqual(decoded['angle_deg'], sudut_act, places=0)
 
 

@@ -1,6 +1,7 @@
 import threading
 import time
 from dataclasses import replace
+from typing import Any
 
 import pytest
 from motion_diagnostics.commands import decode_command
@@ -28,7 +29,7 @@ class FakeSerial:
         self.frames = []
         self.ordinal = 0
         self.is_open = True
-        self.delay = 0
+        self.delay: float = 0.0
         self.short = False
         self.drop_heartbeats = 0
         self.continuous_noise = False
@@ -98,15 +99,16 @@ def test_raw_transport_racing_reply_and_shutdown(tmp_path, monkeypatch):
     ser.delay = 0.1
     monkeypatch.setattr(KoneksiUART, "_connect", lambda self: None)
     uart = KoneksiUART(csv_path=tmp_path / "live.csv")
-    uart.ser = ser
-    uart.receiver = DiagnosticReceiver(ser, uart.csv_path).start()
-    await_condition(lambda: uart.receiver.ready)
+    uart.ser = ser  # ty: ignore[invalid-assignment]
+    receiver = DiagnosticReceiver(ser, uart.csv_path).start()
+    uart.receiver = receiver
+    await_condition(lambda: receiver.ready)
     packet = encode_detection_packet(1, 1, 150, 100, 0, 0)
     started = time.monotonic()
     assert uart.kirim(packet, force=True)
     assert time.monotonic() - started < 0.05
     await_condition(lambda: len(read_csv(uart.csv_path)) == 4)
-    receiver = uart.receiver
+    # receiver already bound above
     rows = read_csv(uart.csv_path)
     assert receiver.ready
     assert rows[1]["status_bits"] == str(0x801)
@@ -114,7 +116,7 @@ def test_raw_transport_racing_reply_and_shutdown(tmp_path, monkeypatch):
     assert rows[1]["obj_id"] == "1"
     assert ser.frames[-1] == packet
     with pytest.raises(TypeError):
-        uart.kirim(packet.decode("latin-1"))
+        uart.kirim(packet.decode("latin-1"))  # ty: ignore[invalid-argument-type]
     uart.tutup()
     assert not ser.is_open
     assert all(not t.is_alive() for t in receiver.threads)
@@ -252,7 +254,7 @@ def test_full_runtime_angle_sweep_signed_correction(class_id):
 def test_invalid_frame_admissions_never_raise(tmp_path, caplog):
     receiver = DiagnosticReceiver(FakeSerial(), tmp_path / "invalid.csv")
     receiver.ready = True
-    bad_frames = [
+    bad_frames: list[Any] = [
         encode_detection_packet(1, 3, 0, 0, 0, 0),
         encode_detection_packet(1, 255, 0, 0, 0, 0),
         encode_detection_packet(1, 1, 0, 0, 90, 270),
@@ -270,7 +272,7 @@ def test_invalid_frame_admissions_never_raise(tmp_path, caplog):
 def test_runtime_class_edge_is_counted_without_crashing(tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(KoneksiUART, "_connect", lambda self: None)
     uart = KoneksiUART(csv_path=tmp_path / "classes.csv")
-    uart.ser = FakeSerial()
+    uart.ser = FakeSerial()  # ty: ignore[invalid-assignment]
     uart.receiver = DiagnosticReceiver(uart.ser, uart.csv_path)
     uart.receiver.ready = True
     for class_id in (3, 255, 256, -1):

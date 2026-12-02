@@ -59,23 +59,18 @@ def _load_uart_protocol():
     if not proto_path.exists():
         raise FileNotFoundError(f"uart_protocol.py not found at: {proto_path}")
     spec = importlib.util.spec_from_file_location("uart_protocol", proto_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not create module spec for: {proto_path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-try:
-    uart_protocol = _load_uart_protocol()
-    encode_detection_packet = uart_protocol.encode_detection_packet
-    encode_heartbeat_packet = uart_protocol.encode_heartbeat_packet
-    decode_detection_packet = uart_protocol.decode_detection_packet
-    crc16_ccitt = uart_protocol.crc16_ccitt
-except Exception as e:
-    logger.error(f"Failed to import uart_protocol: {e}")
-    encode_detection_packet = None
-    encode_heartbeat_packet = None
-    decode_detection_packet = None
-    crc16_ccitt = None
+uart_protocol = _load_uart_protocol()
+encode_detection_packet = uart_protocol.encode_detection_packet
+encode_heartbeat_packet = uart_protocol.encode_heartbeat_packet
+decode_detection_packet = uart_protocol.decode_detection_packet
+crc16_ccitt = uart_protocol.crc16_ccitt
 
 
 @dataclass
