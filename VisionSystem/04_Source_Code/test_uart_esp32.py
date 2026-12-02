@@ -6,18 +6,18 @@
 ===============================================================================
 """
 
+import argparse
 import sys
 import time
-import argparse
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).parent.parent.resolve()
 sys.path.append(str(ROOT_DIR / "04_Source_Code"))
 
 import serial
-
 from utils.uart_handler import KoneksiUART, cari_port_esp32
 from utils.uart_protocol import encode_heartbeat_packet, format_ascii_debug
+
 
 def main():
     parser = argparse.ArgumentParser(description="Test Komunikasi Serial UART ESP32")

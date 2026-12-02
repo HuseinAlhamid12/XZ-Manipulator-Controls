@@ -536,8 +536,8 @@ def _map_xy(
     dy = max(ymax - ymin, 1e-6)
     pts = []
     for xv, yv in zip(xs, ys):
-        px = int(round(x0 + ((xv - xmin) / dx) * w))
-        py = int(round(y0 + h - ((yv - ymin) / dy) * h))
+        px = round(x0 + ((xv - xmin) / dx) * w)
+        py = round(y0 + h - ((yv - ymin) / dy) * h)
         px = max(x0, min(x0 + w, px))
         py = max(y0, min(y0 + h, py))
         pts.append([px, py])
@@ -559,14 +559,14 @@ def _draw_subplot(
     cv2.rectangle(img, (x0, y0), (x0 + w, y0 + h), PANEL_BG, -1)
 
     for xt in _nice_ticks(xmin, xmax, 9):
-        px = int(round(x0 + ((xt - xmin) / max(xmax - xmin, 1e-6)) * w))
+        px = round(x0 + ((xt - xmin) / max(xmax - xmin, 1e-6)) * w)
         cv2.line(img, (px, y0), (px, y0 + h), GRID, 1)
         if xlabel:
             lbl = f"{xt:.1f}" if abs(xmax - xmin) <= 5.0 else f"{xt:.0f}"
             _draw_text(img, lbl, (px - 12, y0 + h + 18), 0.42, TEXT_MUTED)
 
     for yt in _nice_ticks(ymin, ymax, 5):
-        py = int(round(y0 + h - ((yt - ymin) / max(ymax - ymin, 1e-6)) * h))
+        py = round(y0 + h - ((yt - ymin) / max(ymax - ymin, 1e-6)) * h)
         cv2.line(img, (x0, py), (x0 + w, py), GRID, 1)
         lbl = f"{yt:.0f}" if abs(yt) >= 10 or yt == 0 else f"{yt:.2f}"
         _draw_text(img, lbl, (x0 - 56, py + 4), 0.40, TEXT_MUTED)
@@ -764,9 +764,7 @@ def render_movement_overview(
                 )
 
         for k, sp in enumerate(stalls):
-            st_x = int(
-                round(pos_box[0] + (norm_t(sp["t_s"]) / max(t_end, 1e-6)) * pos_box[2])
-            )
+            st_x = round(pos_box[0] + (norm_t(sp["t_s"]) / max(t_end, 1e-6)) * pos_box[2])
             for b in (pos_box, sg_box):
                 for yy in range(b[1], b[1] + b[3], 8):
                     cv2.line(img, (st_x, yy), (st_x, min(yy + 4, b[1] + b[3])), RED, 1)
@@ -812,9 +810,7 @@ def render_movement_overview(
             )
             if not relevant:
                 continue
-            ex = int(
-                round(pos_box[0] + (norm_t(ev["t_s"]) / max(t_end, 1e-6)) * pos_box[2])
-            )
+            ex = round(pos_box[0] + (norm_t(ev["t_s"]) / max(t_end, 1e-6)) * pos_box[2])
             cv2.line(
                 img,
                 (ex, pos_box[1]),

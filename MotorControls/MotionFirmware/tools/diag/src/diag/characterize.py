@@ -88,7 +88,7 @@ class CharacterizationClient:
     def log_host_event(self, payload: dict[str, Any]) -> None:
         rec = {
             "source": "host",
-            "wall_utc": dt.datetime.now(dt.UTC).isoformat(),
+            "wall_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
             **payload,
         }
         self.events_log.write(json.dumps(rec, sort_keys=True) + "\n")
@@ -218,7 +218,7 @@ def cmd_setup(args: argparse.Namespace, input_fn: Callable[[str], str] | None = 
 
     manifest: dict[str, Any] = {
         "schema_version": EXPECTED_SCHEMA,
-        "capture_id": dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ"),
+        "capture_id": dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ"),
         "session_mode": session_mode,
         "operator": _prompt_optional("Operator name", input_fn),
         "firmware_hex": hex_str,
@@ -265,7 +265,7 @@ def cmd_run(
 
     run_manifest = dict(manifest)
     run_manifest["stage"] = args.stage
-    run_manifest["started_utc"] = dt.datetime.now(dt.UTC).isoformat()
+    run_manifest["started_utc"] = dt.datetime.now(dt.timezone.utc).isoformat()
     (out_dir / "manifest.json").write_text(
         json.dumps(run_manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )

@@ -21,12 +21,11 @@
 ===============================================================================
 """
 
-import os
-import sys
-import io
-import time
-import csv
 import argparse
+import csv
+import io
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -34,7 +33,6 @@ if sys.stdout.encoding != 'utf-8':
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
 
 import cv2
-import numpy as np
 from ultralytics import YOLO
 
 # Import helper modul
@@ -42,12 +40,9 @@ ROOT_DIR = Path(__file__).parent.parent.resolve()
 sys.path.append(str(ROOT_DIR / "04_Source_Code"))
 
 from utils.angle_calculator import evaluasi_qc_dan_servo, gambar_anotasi
-from utils.uart_handler import KoneksiUART
-from utils.uart_protocol import (
-    format_ascii_debug,
-    PixelToConveyorMapper
-)
 from utils.conveyor_tracker import ConveyorTracker
+from utils.uart_handler import KoneksiUART
+from utils.uart_protocol import PixelToConveyorMapper, format_ascii_debug
 
 DEFAULT_MODEL = ROOT_DIR / "03_Models" / "best.pt"
 DEFAULT_OUTPUT_DIR = ROOT_DIR / "05_Hasil_Pengujian" / "video_test_results"
@@ -153,10 +148,10 @@ def run_video_test(args):
             print("    Data koreksi akan dikirim ke ESP32.")
             print("    Output ESP32 akan muncul di Serial Monitor Arduino IDE.")
         else:
-            print(f"\n[!] ESP32 tidak terhubung. Berjalan dalam mode SIMULASI.")
+            print("\n[!] ESP32 tidak terhubung. Berjalan dalam mode SIMULASI.")
             print("    Data UART akan ditampilkan di terminal ini saja.")
     else:
-        print(f"\n[i] Mode OFFLINE (tanpa UART). Hanya inferensi dan visualisasi.")
+        print("\n[i] Mode OFFLINE (tanpa UART). Hanya inferensi dan visualisasi.")
 
     # ─── CSV header ───
     csv_headers = [
@@ -334,7 +329,7 @@ def run_video_test(args):
                           f"{det['class_name']:<22} | {det['conf']*100:>5.1f}% | {det['status_qc']:<25} | {det['uart_msg'].strip():<20}")
 
             # ─── Status Header Bar pada frame ───
-            h, w = frame.shape[:2]
+            _h, w = frame.shape[:2]
             cv2.rectangle(annotated_frame, (0, 0), (w, 40), (15, 15, 15), -1)
 
             # Progress bar
@@ -414,7 +409,7 @@ def run_video_test(args):
         print(f"  Video Beranotasi   : {out_video_path}")
     if uart and uart.is_connected:
         print(f"  UART ESP32         : Data terkirim ke {uart.port}")
-        print(f"                       Cek Serial Monitor Arduino IDE untuk log ESP32")
+        print("                       Cek Serial Monitor Arduino IDE untuk log ESP32")
     print("=" * 75 + "\n")
 
 

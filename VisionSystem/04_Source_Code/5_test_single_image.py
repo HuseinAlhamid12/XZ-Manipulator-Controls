@@ -6,10 +6,9 @@
 ===============================================================================
 """
 
-import os
-import sys
-import io
 import argparse
+import io
+import sys
 from pathlib import Path
 
 if sys.stdout.encoding != 'utf-8':
@@ -30,7 +29,7 @@ DEFAULT_SAMPLE_DIR = ROOT_DIR / "05_Hasil_Pengujian" / "sample_images"
 def get_default_image():
     if DEFAULT_SAMPLE_DIR.exists():
         for ext in ['*.png', '*.jpg', '*.jpeg', '*.bmp', '*.webp']:
-            files = sorted(list(DEFAULT_SAMPLE_DIR.glob(ext)))
+            files = sorted(DEFAULT_SAMPLE_DIR.glob(ext))
             if files:
                 return files[0]
     return DEFAULT_SAMPLE_DIR / "ELCOBENAR-P01-A000-Normal-Gerak-S003-VID002__F002__T0.332s.png"

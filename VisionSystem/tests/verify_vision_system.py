@@ -19,14 +19,12 @@
 ===============================================================================
 """
 
-import os
-import sys
 import io
-import math
-import struct
-import unittest
 import re
+import sys
+import unittest
 from pathlib import Path
+from typing import ClassVar
 
 # Force UTF-8 output on Windows
 if sys.stdout.encoding != 'utf-8':
@@ -38,24 +36,22 @@ if sys.stderr.encoding != 'utf-8':
 ROOT_DIR = Path(__file__).parent.parent.resolve()
 sys.path.insert(0, str(ROOT_DIR / "04_Source_Code"))
 
-import numpy as np
 import cv2
-
+import numpy as np
 from utils.angle_calculator import (
-    hitung_sudut_kontur,
     evaluasi_qc_dan_servo,
+    hitung_sudut_kontur,
     normalisasi_sudut_360,
-    hitung_koreksi_terpendek,
-)
-from utils.uart_protocol import (
-    crc16_ccitt,
-    encode_detection_packet,
-    decode_detection_packet,
-    encode_heartbeat_packet,
-    format_ascii_debug,
-    PixelToConveyorMapper,
 )
 from utils.conveyor_tracker import ConveyorTracker
+from utils.uart_protocol import (
+    PixelToConveyorMapper,
+    crc16_ccitt,
+    decode_detection_packet,
+    encode_detection_packet,
+    encode_heartbeat_packet,
+    format_ascii_debug,
+)
 
 
 # =============================================================================
@@ -80,7 +76,7 @@ def make_capacitor_roi(angle_deg: float, size: int = 120) -> np.ndarray:
         270° = lead at left    →  pin end points left
     """
     # Bright background (simulates conveyor belt surface)
-    img = np.full((size, size, 3), 200, dtype=np.uint8)
+    np.full((size, size, 3), 200, dtype=np.uint8)
 
     cx, cy = size // 2, size // 2
 
@@ -483,7 +479,7 @@ class TestLauncherPortability(unittest.TestCase):
     """Verify .bat launchers have no hardcoded user paths."""
 
     LAUNCHER_DIR = ROOT_DIR / "06_Launchers"
-    HARDCODED_PATTERNS = [
+    HARDCODED_PATTERNS: ClassVar[list[str]] = [
         r"C:\\Users\\HUSEN",
         r"C:/Users/HUSEN",
         r"\.conda\\envs\\",
@@ -641,7 +637,7 @@ class TestIntegration(unittest.TestCase):
             roi = make_capacitor_roi(target_angle, size=120)
 
             # Run QC evaluation
-            sudut_act, s_ref, dev, kor_servo, arah, st_qc, aksi, uart_msg = \
+            sudut_act, _s_ref, _dev, kor_servo, _arah, _st_qc, _aksi, _uart_msg = \
                 evaluasi_qc_dan_servo(1, "Elco_Benar", roi)
 
             # Build binary UART packet

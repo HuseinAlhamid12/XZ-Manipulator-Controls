@@ -27,12 +27,11 @@
 ===============================================================================
 """
 
-import os
-import sys
-import io
-import time
-import csv
 import argparse
+import csv
+import io
+import sys
+import time
 from pathlib import Path
 
 if sys.stdout.encoding != 'utf-8':
@@ -186,7 +185,7 @@ def test_single_video(video_path: Path, output_dir: Path, strict: bool = False,
     # Progress bar config
     progress_interval = max(1, total_frames // 50)  # Update progress setiap ~2%
 
-    print(f"\n  Progres pembacaan frame:")
+    print("\n  Progres pembacaan frame:")
     print(f"  {'Frame':<10} | {'Status':<12} | {'Timestamp':<12} | {'Waktu Baca (ms)':<16} | {'Keterangan'}")
     print(f"  {'-' * 78}")
 
@@ -308,7 +307,7 @@ def test_single_video(video_path: Path, output_dir: Path, strict: bool = False,
             retry_success, retry_frame, attempts = retry_read_frame(cap, frame_idx, max_retries)
 
             if retry_success:
-                is_valid2, reason2 = validasi_frame(retry_frame, strict)
+                is_valid2, _reason2 = validasi_frame(retry_frame, strict)
                 if is_valid2:
                     frames_recovered += 1
                     frames_success += 1
@@ -517,14 +516,12 @@ def simpan_laporan_txt(results: list, output_dir: Path):
             f.write(f"  Durasi Test      : {r['duration_seconds']:.3f} detik\n")
 
             if r["failed_frames"]:
-                f.write(f"\n  Frame Gagal:\n")
-                for ff in r["failed_frames"]:
-                    f.write(f"    ✗ Frame #{ff['frame']} (t={ff['timestamp']}) — {ff['reason']}\n")
+                f.write("\n  Frame Gagal:\n")
+                f.writelines(f"    ✗ Frame #{ff['frame']} (t={ff['timestamp']}) — {ff['reason']}\n" for ff in r["failed_frames"])
 
             if r["recovered_frames"]:
-                f.write(f"\n  Frame Recovered:\n")
-                for rf in r["recovered_frames"]:
-                    f.write(f"    ↻ Frame #{rf['frame']} (t={rf['timestamp']}) — Retry {rf['retry_attempts']}x\n")
+                f.write("\n  Frame Recovered:\n")
+                f.writelines(f"    ↻ Frame #{rf['frame']} (t={rf['timestamp']}) — Retry {rf['retry_attempts']}x\n" for rf in r["recovered_frames"])
 
             f.write("\n")
 
@@ -646,7 +643,7 @@ def main():
 
     if total_fail == 0:
         print(f"\n  {TC.OK}{'═' * 60}")
-        print(f"  ✓ SEMUA FRAME BERHASIL DIBACA — TIDAK ADA MISREAD!")
+        print("  ✓ SEMUA FRAME BERHASIL DIBACA — TIDAK ADA MISREAD!")
         print(f"  {'═' * 60}{TC.RESET}")
     else:
         print(f"\n  {TC.FAIL}{'═' * 60}")

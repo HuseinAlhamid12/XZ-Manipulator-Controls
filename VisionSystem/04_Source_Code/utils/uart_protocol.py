@@ -1,5 +1,6 @@
 import struct
 
+
 def crc16_ccitt(data: bytes, poly: int = 0x1021, init: int = 0xFFFF) -> int:
     """Calculate CRC16-CCITT."""
     crc = init
@@ -48,10 +49,10 @@ def encode_detection_packet(obj_id: int, class_id: int, x_mm: float, y_mm: float
     msg_type = 0x01
     
     # Scale and cast
-    x_val = int(round(x_mm * 10))
-    y_val = int(round(y_mm * 10))
-    angle_val = int(round(angle_deg * 10))
-    servo_val = int(round(servo_correction_deg * 10))
+    x_val = round(x_mm * 10)
+    y_val = round(y_mm * 10)
+    angle_val = round(angle_deg * 10)
+    servo_val = round(servo_correction_deg * 10)
     
     # <B H B h h h h
     # B = msg_type (1)

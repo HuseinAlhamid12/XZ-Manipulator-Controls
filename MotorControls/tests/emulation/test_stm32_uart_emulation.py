@@ -18,10 +18,10 @@ Coverage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import logging
-import os
 import re
 import socket
 import struct
@@ -31,7 +31,6 @@ import unittest
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
 
 # Configure logging
 logging.basicConfig(
@@ -47,6 +46,8 @@ WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
 # Import MockFirmwareServer from Emulation.mock_firmware_server
 sys.path.insert(0, str(WORKSPACE_ROOT / "MotorControls"))
 from Emulation.mock_firmware_server import MockFirmwareServer
+
+
 # Dynamically import uart_protocol from VisionSystem
 def _load_uart_protocol():
     proto_path = (
@@ -81,7 +82,7 @@ class TestCaseResult:
     status: str  # PASS, FAIL, SKIP, ERROR
     duration_ms: float
     details: str
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class TestRunReport:
@@ -90,7 +91,7 @@ class TestRunReport:
         self.target_port = target_port
         self.mode = mode
         self.start_time = datetime.now(timezone.utc)
-        self.results: List[TestCaseResult] = []
+        self.results: list[TestCaseResult] = []
 
     def add_result(self, res: TestCaseResult) -> None:
         self.results.append(res)
@@ -179,7 +180,7 @@ class STM32UartDirectClient:
     def __init__(self, host: str = "127.0.0.1", port: int = 12345):
         self.host = host
         self.port = port
-        self.sock: Optional[socket.socket] = None
+        self.sock: socket.socket | None = None
         self._rx_buffer = bytearray()
         self.boot_banner = ""
 
@@ -196,18 +197,16 @@ class STM32UartDirectClient:
                 # Drain boot banner
                 self.boot_banner = self.drain_banner()
                 return
-            except Exception as e:
+            except OSError as e:
                 last_err = e
                 time.sleep(0.3)
         raise ConnectionError(f"Failed to connect to STM32 UART at {self.host}:{self.port} after {retries} retries: {last_err}")
 
     def disconnect(self) -> None:
         if self.sock:
-            try:
+            with contextlib.suppress(OSError):
                 self.sock.shutdown(socket.SHUT_RDWR)
                 self.sock.close()
-            except Exception:
-                pass
             self.sock = None
         self._rx_buffer.clear()
 
@@ -258,7 +257,7 @@ class STM32UartDirectClient:
                 if not chunk:
                     raise ConnectionResetError("Remote socket connection closed.")
                 self._rx_buffer.extend(chunk)
-            except socket.timeout:
+            except TimeoutError:
                 pass
 
         raise TimeoutError(f"Timeout waiting for newline after {timeout}s (buffered: {bytes(self._rx_buffer)!r})")
@@ -275,7 +274,7 @@ class STM32UartDirectClient:
                 if not chunk:
                     break
                 accumulated.extend(chunk)
-            except socket.timeout:
+            except TimeoutError:
                 break
         return bytes(accumulated).decode("latin1", errors="replace")
 
@@ -289,20 +288,20 @@ class STM32UartDirectClient:
                 chunk = self.sock.recv(4096)
                 if not chunk:
                     break
-            except (socket.timeout, BlockingIOError):
+            except (TimeoutError, BlockingIOError):
                 break
 
 
 class TestSTM32UartEmulation(unittest.TestCase):
     """TestSuite verifying STM32H723 UART protocol parser implementation."""
 
-    mock_server: Optional[MockFirmwareServer] = None
-    client: Optional[STM32UartDirectClient] = None
+    mock_server: MockFirmwareServer | None = None
+    client: STM32UartDirectClient | None = None
     boot_banner: str = ""
     mode: str = "mock"
     host: str = "127.0.0.1"
     port: int = 12345
-    report: Optional[TestRunReport] = None
+    report: TestRunReport | None = None
 
     @classmethod
     def setUpClass(cls):
@@ -352,7 +351,7 @@ class TestSTM32UartEmulation(unittest.TestCase):
         if self.client:
             return self.client.read_line(timeout=timeout)
         raise ConnectionError("No active communication link.")
-    def _record_result(self, test_id: str, name: str, desc: str, status: str, duration_ms: float, details: str, error: Optional[str] = None):
+    def _record_result(self, test_id: str, name: str, desc: str, status: str, duration_ms: float, details: str, error: str | None = None):
         if self.report:
             self.report.add_result(TestCaseResult(
                 test_id=test_id,
@@ -805,7 +804,7 @@ def run_tests_standalone(
     host: str = "127.0.0.1",
     port: int = 12345,
     mode: str = "mock",
-    json_path: Optional[Path] = None,
+    json_path: Path | None = None,
 ) -> int:
     """Run test suite and format report. Returns exit code 0 for pass, 1 for fail."""
     report = TestRunReport(target_host=host, target_port=port, mode=mode)

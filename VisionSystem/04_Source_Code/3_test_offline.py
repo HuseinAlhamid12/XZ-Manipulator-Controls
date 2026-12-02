@@ -6,12 +6,11 @@
 ===============================================================================
 """
 
-import os
-import sys
-import io
-import time
-import csv
 import argparse
+import csv
+import io
+import sys
+import time
 from pathlib import Path
 
 if sys.stdout.encoding != 'utf-8':
@@ -48,14 +47,11 @@ def run_test(args):
 
     source_path = Path(args.source)
     image_files = []
-    is_video = False
 
     if source_path.is_file():
         ext = source_path.suffix.lower()
         if ext in ['.jpg', '.jpeg', '.png', '.bmp', '.webp']:
             image_files = [source_path]
-        elif ext in ['.mp4', '.avi', '.mov', '.mkv']:
-            is_video = True
     elif source_path.is_dir():
         for ext in ['*.jpg', '*.jpeg', '*.png', '*.bmp', '*.webp']:
             image_files.extend(list(source_path.glob(ext)))

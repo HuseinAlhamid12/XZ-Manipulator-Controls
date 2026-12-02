@@ -1,8 +1,9 @@
 import math
-from typing import List, Dict, Any
+from typing import Any
+
 
 class TrackInfo:
-    def __init__(self, centroid: tuple, detection: Dict[str, Any]):
+    def __init__(self, centroid: tuple, detection: dict[str, Any]):
         self.centroid = centroid
         self.detection = detection
         self.disappeared = 0
@@ -21,7 +22,7 @@ class ConveyorTracker:
         self.inspection_line_y = inspection_line_y
         
         self.next_track_id = 1
-        self.tracks: Dict[int, TrackInfo] = {}
+        self.tracks: dict[int, TrackInfo] = {}
 
     def _get_centroid(self, bbox) -> tuple:
         x1, y1, x2, y2 = bbox
@@ -30,7 +31,7 @@ class ConveyorTracker:
     def _calculate_distance(self, c1: tuple, c2: tuple) -> float:
         return math.hypot(c1[0] - c2[0], c1[1] - c2[1])
 
-    def update(self, detections: List[Dict[str, Any]], frame_height: int) -> List[Dict[str, Any]]:
+    def update(self, detections: list[dict[str, Any]], frame_height: int) -> list[dict[str, Any]]:
         """
         Process new frame's detections and return list of objects that just crossed 
         the inspection line for the FIRST time.
