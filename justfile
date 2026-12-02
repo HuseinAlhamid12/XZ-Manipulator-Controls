@@ -4,6 +4,10 @@ fw_dir := "MotorControls/MotionFirmware"
 diag_dir := "MotorControls/MotionFirmware/tools/diag"
 mc_tests := "MotorControls/MotionFirmware/Apps/motion_characterization/tests"
 mc_build := "MotorControls/MotionFirmware/build/host-characterization"
+md_tests := "MotorControls/MotionFirmware/Apps/motion_diagnostics/Tests"
+md_build := "MotorControls/MotionFirmware/build/host-diagnostics"
+sg_tests := "MotorControls/MotionFirmware/Apps/stallguard_cli/tests"
+sg_build := "MotorControls/MotionFirmware/build/host-stallguard"
 
 # List available recipes
 default:
@@ -47,15 +51,32 @@ fw-configure preset="Debug" *args="":
 fw-build preset="Debug" *args="":
     cmake --build --preset {{preset}} {{args}}
 
-# Configure and run motion_characterization C host unit tests
-test-host:
-    cmake -S {{mc_tests}} -B {{mc_build}} -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+# Configure and run all C host unit test suites
+test-host: test-host-mc test-host-diag test-host-sg
+
+# Run motion_characterization C host tests
+test-host-mc:
+    cmake -S {{mc_tests}} -B {{mc_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
     cmake --build {{mc_build}}
     ctest --test-dir {{mc_build}} --output-on-failure
 
+# Run motion_diagnostics C host tests
+test-host-diag:
+    cmake -S {{md_tests}} -B {{md_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    cmake --build {{md_build}}
+    ctest --test-dir {{md_build}} --output-on-failure
+
+# Run stallguard_cli C host tests
+test-host-sg:
+    cmake -S {{sg_tests}} -B {{sg_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    cmake --build {{sg_build}}
+    ctest --test-dir {{sg_build}} --output-on-failure
+
 # Refresh all compile_commands.json databases for clangd
 lsp-refresh: (fw-configure "Debug")
-    cmake -S {{mc_tests}} -B {{mc_build}} -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    cmake -S {{mc_tests}} -B {{mc_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    cmake -S {{md_tests}} -B {{md_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    cmake -S {{sg_tests}} -B {{sg_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
 # Run clangd diagnostic check on a single C/C++ file
 clangd-check file:

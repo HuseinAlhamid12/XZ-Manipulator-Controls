@@ -4,3 +4,25 @@ extend-exclude = [
     "MotorControls/Drivers",
     "legacy",
 ]
+
+[lint]
+select = [
+    "E",
+    "F",
+    "I",
+    "UP",
+    "B",
+    "C4",
+    "BLE",
+    "RUF",
+    "S110",
+    "FURB122",
+]
+ignore = [
+    "E402",   # sys.path.append / UTF-8 stdout wrapper precedes imports in standalone scripts
+    "E501",   # line length handled by formatter
+    "B007",   # unused loop variables in retry/test loops
+    "B905",   # zip() without strict=
+    "RUF003", # ambiguous unicode chars (e.g. multiplication sign / arrows) in comments/UI
+    "RUF005", # list concatenation readability
+]

@@ -55,7 +55,7 @@
   },
   {
     "label": "Flash (J-Link) — Default Profile",
-    "command": "C:/tools/jlink/JLink.exe",
+    "command": "JLink.exe",
     "args": [
       "-device",
       "STM32H723ZE",
@@ -73,7 +73,7 @@
   },
   {
     "label": "Flash: Motion Diagnostics (J-Link)",
-    "command": "C:/tools/jlink/JLink.exe",
+    "command": "JLink.exe",
     "args": [
       "-device",
       "STM32H723ZE",
@@ -91,7 +91,7 @@
   },
   {
     "label": "Flash: StallGuard CLI (J-Link)",
-    "command": "C:/tools/jlink/JLink.exe",
+    "command": "JLink.exe",
     "args": [
       "-device",
       "STM32H723ZE",
@@ -109,7 +109,7 @@
   },
   {
     "label": "Flash: Z-Bounce Emulation (J-Link)",
-    "command": "C:/tools/jlink/JLink.exe",
+    "command": "JLink.exe",
     "args": [
       "-device",
       "STM32H723ZE",
@@ -127,7 +127,7 @@
   },
   {
     "label": "Reset MCU (J-Link)",
-    "command": "C:/tools/jlink/JLink.exe",
+    "command": "JLink.exe",
     "args": [
       "-device",
       "STM32H723ZE",
@@ -145,7 +145,7 @@
   },
   {
     "label": "Start J-Link GDB Server",
-    "command": "C:/tools/jlink/JLinkGDBServerCL.exe",
+    "command": "JLinkGDBServerCL.exe",
     "args": [
       "-select",
       "USB",

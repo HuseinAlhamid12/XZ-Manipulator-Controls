@@ -11,3 +11,15 @@ If:
   PathMatch: Apps/motion_characterization/tests/.*
 CompileFlags:
   CompilationDatabase: "build/host-characterization"
+
+---
+If:
+  PathMatch: Apps/motion_diagnostics/Tests/.*
+CompileFlags:
+  CompilationDatabase: "build/host-diagnostics"
+
+---
+If:
+  PathMatch: Apps/stallguard_cli/tests/.*
+CompileFlags:
+  CompilationDatabase: "build/host-stallguard"
