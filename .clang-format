@@ -6,6 +6,10 @@ ColumnLimit: 120
 BreakBeforeBraces: Attach
 PointerAlignment: Right
 AlignTrailingComments: true
+AlignConsecutiveMacros: Consecutive
+AlignConsecutiveDeclarations: Consecutive
+AllowShortEnumsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: true
 SortIncludes: CaseSensitive
 IncludeBlocks: Preserve
 SpaceAfterCStyleCast: false
