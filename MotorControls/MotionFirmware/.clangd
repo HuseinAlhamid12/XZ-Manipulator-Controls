@@ -5,3 +5,9 @@ Diagnostics:
   Includes:
     IgnoreHeader:
       - "stm32f4xx_.*\\.h"
+
+---
+If:
+  PathMatch: Apps/motion_characterization/tests/.*
+CompileFlags:
+  CompilationDatabase: "build/host-characterization"
