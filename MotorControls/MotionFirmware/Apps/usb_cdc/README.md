@@ -34,7 +34,7 @@ This module is self-contained and designed so any `MotionFirmware` profile (`mot
 | :--- | :--- | :---: |
 | [`usb_cdc_module.cmake`](usb_cdc_module.cmake) | CMake helper exporting `add_usb_cdc_module(<target>)` | Included in root `CMakeLists.txt` |
 | [`Inc/usb_cdc_port.h`](Inc/usb_cdc_port.h) | Portable C API (`init`, `poll`, `read`, `write`, `write_all`, `printf`, `stats`, `irq_handler`) | Yes |
-| [`Inc/tusb_config.h`](Inc/tusb_config.h) | TinyUSB 0.18.0 STM32H723 configuration (`RX=512 B`, `TX=1024 B`, `EP=64 B`) | Yes |
+| [`Inc/tusb_config.h`](Inc/tusb_config.h) | TinyUSB 0.18.0 STM32H723 configuration (`RX=512 B`, `TX=4096 B`, `EP=64 B`) | Yes |
 | [`Src/usb_cdc_port.c`](Src/usb_cdc_port.c) | Clock (`HSI48+CRS`), `PA11`/`PA12` GPIO, VBUS override, `OTG_HS_IRQHandler`, non-blocking CDC API | Yes |
 | [`Src/usb_descriptors.c`](Src/usb_descriptors.c) | CDC ACM USB descriptors (`VID=0xCafe`, `PID=0x4001`, STM32 96-bit UID serial string) | Yes |
 | [`Src/usb_cdc_app.c`](Src/usb_cdc_app.c) | Standalone `fw_app.h` verification profile (LED heartbeat, RTT log, CLI + `BINTEST`) | **No** (standalone test target only) |
@@ -52,7 +52,7 @@ This module is self-contained and designed so any `MotionFirmware` profile (`mot
 | `uint32_t usb_cdc_port_available(void)` | Returns unread bytes waiting in the 512 B TinyUSB RX FIFO. | No |
 | `uint32_t usb_cdc_port_read(uint8_t *buf, uint32_t max_len)` | Reads up to `max_len` bytes from RX FIFO; updates `rx_bytes`. | No |
 | `int usb_cdc_port_read_byte(void)` | Reads 1 byte `[0..255]`, or returns `-1` if empty (drop-in for `console_getc()`). | No |
-| `uint32_t usb_cdc_port_write(const uint8_t *data, uint32_t len)` | Non-blocking enqueue into 1024 B TX FIFO + flush. Excess bytes are dropped & counted in `tx_dropped_bytes`. | No |
+| `uint32_t usb_cdc_port_write(const uint8_t *data, uint32_t len)` | Non-blocking enqueue into 4096 B TX FIFO + flush. Excess bytes are dropped & counted in `tx_dropped_bytes`. | No |
 | `bool usb_cdc_port_write_all(const uint8_t *data, uint32_t len, uint32_t timeout_ms)` | Pumps USB until all `len` bytes fit or `timeout_ms` expires (useful for multi-packet binary frames in a foreground poll). | Bounded |
 | `int usb_cdc_port_printf(const char *fmt, ...)` | Formats up to 255 chars and calls `usb_cdc_port_write()`. | No |
 | `void usb_cdc_port_get_stats(usb_cdc_stats_t *out)` | Snapshots RX/TX/dropped counters, mount/umount counts, and host line coding. | No |
@@ -97,7 +97,7 @@ In [`Apps/motion_diagnostics/Src/motion_board.c`](../motion_diagnostics/Src/moti
      return true;
    }
    ```
-   *(Because `CFG_TUD_CDC_TX_BUFSIZE = 1024` > `356` bytes, up to two full 356-byte evidence records fit in the TinyUSB TX FIFO simultaneously without waiting.)*
+   *(Because `CFG_TUD_CDC_TX_BUFSIZE = 4096` > `356` bytes, up to eleven full 356-byte evidence records fit in the TinyUSB TX FIFO simultaneously without waiting.)*
 3. **RX + Poll (`motion_board_poll`)**: call `usb_cdc_port_poll()` and feed incoming bytes straight into `uart.rx[]` using `uart_transport_rx_publish()`:
    ```c
    static void usb_publish_rx(void *context) {

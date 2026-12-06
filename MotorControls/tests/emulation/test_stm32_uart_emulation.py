@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Automated Emulation Test Suite for STM32H723 UART Protocol.
+"""Automated Mock UART Emulation Test Suite for STM32H723 Protocol.
 
-Verifies the STM32H723 MCU's ability to receive, process, validate, and respond
-to UART messages sent by the Python Vision System across Renode emulation and QEMU.
-
+Verifies the STM32H723 UART protocol contract against the in-process
+MockFirmwareServer (emulating Apps/z_bounce_emulation/Src/vision_uart_protocol.c)
+or an external TCP UART endpoint.
 Coverage:
 - Boot banner and firmware initialization verification
 - ASCII commands (PING-PONG handshake, STATUS query)
@@ -18,10 +18,10 @@ Coverage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
 import json
 import logging
-import os
 import re
 import socket
 import struct
@@ -31,7 +31,6 @@ import unittest
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
 
 # Configure logging
 logging.basicConfig(
@@ -44,12 +43,10 @@ logger = logging.getLogger("stm32_uart_test")
 # Workspace root resolution
 WORKSPACE_ROOT = Path(__file__).resolve().parents[3]
 
-# Attempt to import RenodeController from Emulation.renode_runner
-try:
-    sys.path.insert(0, str(WORKSPACE_ROOT / "MotorControls"))
-    from Emulation.renode_runner import RenodeController
-except ImportError:
-    RenodeController = None
+# Import MockFirmwareServer from Emulation.mock_firmware_server
+sys.path.insert(0, str(WORKSPACE_ROOT / "MotorControls"))
+from Emulation.mock_firmware_server import MockFirmwareServer
+
 
 # Dynamically import uart_protocol from VisionSystem
 def _load_uart_protocol():
@@ -63,23 +60,18 @@ def _load_uart_protocol():
     if not proto_path.exists():
         raise FileNotFoundError(f"uart_protocol.py not found at: {proto_path}")
     spec = importlib.util.spec_from_file_location("uart_protocol", proto_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not create module spec for: {proto_path}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-try:
-    uart_protocol = _load_uart_protocol()
-    encode_detection_packet = uart_protocol.encode_detection_packet
-    encode_heartbeat_packet = uart_protocol.encode_heartbeat_packet
-    decode_detection_packet = uart_protocol.decode_detection_packet
-    crc16_ccitt = uart_protocol.crc16_ccitt
-except Exception as e:
-    logger.error(f"Failed to import uart_protocol: {e}")
-    encode_detection_packet = None
-    encode_heartbeat_packet = None
-    decode_detection_packet = None
-    crc16_ccitt = None
+uart_protocol = _load_uart_protocol()
+encode_detection_packet = uart_protocol.encode_detection_packet
+encode_heartbeat_packet = uart_protocol.encode_heartbeat_packet
+decode_detection_packet = uart_protocol.decode_detection_packet
+crc16_ccitt = uart_protocol.crc16_ccitt
 
 
 @dataclass
@@ -90,7 +82,7 @@ class TestCaseResult:
     status: str  # PASS, FAIL, SKIP, ERROR
     duration_ms: float
     details: str
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class TestRunReport:
@@ -99,7 +91,7 @@ class TestRunReport:
         self.target_port = target_port
         self.mode = mode
         self.start_time = datetime.now(timezone.utc)
-        self.results: List[TestCaseResult] = []
+        self.results: list[TestCaseResult] = []
 
     def add_result(self, res: TestCaseResult) -> None:
         self.results.append(res)
@@ -188,7 +180,7 @@ class STM32UartDirectClient:
     def __init__(self, host: str = "127.0.0.1", port: int = 12345):
         self.host = host
         self.port = port
-        self.sock: Optional[socket.socket] = None
+        self.sock: socket.socket | None = None
         self._rx_buffer = bytearray()
         self.boot_banner = ""
 
@@ -205,18 +197,16 @@ class STM32UartDirectClient:
                 # Drain boot banner
                 self.boot_banner = self.drain_banner()
                 return
-            except Exception as e:
+            except OSError as e:
                 last_err = e
                 time.sleep(0.3)
         raise ConnectionError(f"Failed to connect to STM32 UART at {self.host}:{self.port} after {retries} retries: {last_err}")
 
     def disconnect(self) -> None:
         if self.sock:
-            try:
+            with contextlib.suppress(OSError):
                 self.sock.shutdown(socket.SHUT_RDWR)
                 self.sock.close()
-            except Exception:
-                pass
             self.sock = None
         self._rx_buffer.clear()
 
@@ -267,7 +257,7 @@ class STM32UartDirectClient:
                 if not chunk:
                     raise ConnectionResetError("Remote socket connection closed.")
                 self._rx_buffer.extend(chunk)
-            except socket.timeout:
+            except TimeoutError:
                 pass
 
         raise TimeoutError(f"Timeout waiting for newline after {timeout}s (buffered: {bytes(self._rx_buffer)!r})")
@@ -284,7 +274,7 @@ class STM32UartDirectClient:
                 if not chunk:
                     break
                 accumulated.extend(chunk)
-            except socket.timeout:
+            except TimeoutError:
                 break
         return bytes(accumulated).decode("latin1", errors="replace")
 
@@ -298,46 +288,37 @@ class STM32UartDirectClient:
                 chunk = self.sock.recv(4096)
                 if not chunk:
                     break
-            except (socket.timeout, BlockingIOError):
+            except (TimeoutError, BlockingIOError):
                 break
 
 
 class TestSTM32UartEmulation(unittest.TestCase):
     """TestSuite verifying STM32H723 UART protocol parser implementation."""
 
-    controller: Optional[Any] = None
-    client: Optional[STM32UartDirectClient] = None
+    mock_server: MockFirmwareServer | None = None
+    client: STM32UartDirectClient | None = None
     boot_banner: str = ""
-    mode: str = "auto"
+    mode: str = "mock"
     host: str = "127.0.0.1"
     port: int = 12345
-    report: Optional[TestRunReport] = None
+    report: TestRunReport | None = None
 
     @classmethod
     def setUpClass(cls):
-        """Initialize communication channel via RenodeController or direct socket."""
+        """Start in-process MockFirmwareServer (or connect to an existing TCP endpoint)."""
         if cls.report is None:
             cls.report = TestRunReport(target_host=cls.host, target_port=cls.port, mode=cls.mode)
 
-        logger.info(f"Setting up test harness (Mode: {cls.mode}, Target: {cls.host}:{cls.port})...")
+        logger.info("Setting up test harness (Mode: %s, Target: %s:%s)...", cls.mode, cls.host, cls.port)
 
-        if RenodeController is not None and cls.controller is None:
-            try:
-                cls.controller = RenodeController(
-                    host=cls.host,
-                    port=cls.port,
-                    mode=cls.mode,
-                )
-                cls.controller.start()
-                cls.boot_banner = cls.controller.drain_banner()
-            except Exception as e:
-                logger.warning(f"RenodeController startup error: {e}. Falling back to direct client.")
-                cls.controller = None
+        if cls.mode == "mock":
+            cls.mock_server = MockFirmwareServer(host=cls.host, port=cls.port)
+            cls.mock_server.start()
+            time.sleep(0.05)
 
-        if cls.controller is None:
-            cls.client = STM32UartDirectClient(host=cls.host, port=cls.port)
-            cls.client.connect()
-            cls.boot_banner = cls.client.boot_banner
+        cls.client = STM32UartDirectClient(host=cls.host, port=cls.port)
+        cls.client.connect()
+        cls.boot_banner = cls.client.boot_banner
 
     @classmethod
     def tearDownClass(cls):
@@ -346,40 +327,31 @@ class TestSTM32UartEmulation(unittest.TestCase):
             cls.client.disconnect()
             cls.client = None
 
-        if cls.controller:
-            cls.controller.stop()
-            cls.controller = None
+        if cls.mock_server:
+            cls.mock_server.stop()
+            cls.mock_server = None
 
     def setUp(self):
         """Ensure clean state before each test case."""
         self._flush_comm()
 
     def _flush_comm(self) -> None:
-        if self.controller:
-            self.controller.flush_rx()
-        elif self.client:
+        if self.client:
             self.client.flush_rx()
 
     def _send_raw(self, data: bytes) -> None:
-        if self.controller:
-            self.controller.send_raw(data)
-        elif self.client:
+        if self.client:
             self.client.send_raw(data)
 
     def _send_line(self, line: str) -> None:
-        if self.controller:
-            self.controller.send_line(line)
-        elif self.client:
+        if self.client:
             self.client.send_line(line)
 
     def _read_line(self, timeout: float = 2.5) -> str:
-        if self.controller:
-            return self.controller.read_line(timeout=timeout)
-        elif self.client:
+        if self.client:
             return self.client.read_line(timeout=timeout)
         raise ConnectionError("No active communication link.")
-
-    def _record_result(self, test_id: str, name: str, desc: str, status: str, duration_ms: float, details: str, error: Optional[str] = None):
+    def _record_result(self, test_id: str, name: str, desc: str, status: str, duration_ms: float, details: str, error: str | None = None):
         if self.report:
             self.report.add_result(TestCaseResult(
                 test_id=test_id,
@@ -831,8 +803,8 @@ class TestSTM32UartEmulation(unittest.TestCase):
 def run_tests_standalone(
     host: str = "127.0.0.1",
     port: int = 12345,
-    mode: str = "auto",
-    json_path: Optional[Path] = None,
+    mode: str = "mock",
+    json_path: Path | None = None,
 ) -> int:
     """Run test suite and format report. Returns exit code 0 for pass, 1 for fail."""
     report = TestRunReport(target_host=host, target_port=port, mode=mode)
@@ -862,9 +834,9 @@ def main():
     parser.add_argument("--port", type=int, default=12345, help="Target TCP port (default: 12345)")
     parser.add_argument(
         "--mode",
-        choices=["auto", "renode", "mock"],
-        default="auto",
-        help="Emulation execution mode: 'renode' (launch Renode), 'mock' (in-process mock server), 'auto' (detect/start)",
+        choices=["mock", "connect"],
+        default="mock",
+        help="Execution mode: 'mock' (in-process MockFirmwareServer, default) or 'connect' (existing TCP socket)",
     )
     parser.add_argument(
         "--json-report",

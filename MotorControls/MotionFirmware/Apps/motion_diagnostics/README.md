@@ -139,7 +139,7 @@ Only RX line/RX DMA errors restart reception; TX DMA errors recover TX alone.
 Counter publication is gated by a successfully started RX epoch; failed starts
 are retried without reading non-programmed DMA counters or replaying stale bytes.
 STATUS bit 12 is a one-record RX-error event, not a latched readiness fault;
-counters stay cumulative. The v1 readiness fault mask is `0x0003E7E2`.
+counters stay cumulative. The host-side v1 readiness fault mask is `0x0003E7E2` (`packages/motion_diagnostics/src/motion_diagnostics/status_bits.py::FAULT_BITS`).
 MSCNT sign derives from the driven DIR polarity with enforced SHAFT=0
 (X positive, Z negative); it is not separately configurable.
 

@@ -21,19 +21,18 @@
 ===============================================================================
 """
 
-import os
-import sys
-import io
-import time
-import csv
 import argparse
+import csv
+import io
+import sys
+import time
 from pathlib import Path
+from typing import Any
 
 if sys.stdout.encoding != 'utf-8':
     sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
 
 import cv2
-import numpy as np
 from ultralytics import YOLO
 
 # Import helper modul
@@ -41,13 +40,9 @@ ROOT_DIR = Path(__file__).parent.parent.resolve()
 sys.path.append(str(ROOT_DIR / "04_Source_Code"))
 
 from utils.angle_calculator import evaluasi_qc_dan_servo, gambar_anotasi
-from utils.uart_handler import KoneksiUART
-from utils.uart_protocol import (
-    encode_detection_packet,
-    format_ascii_debug,
-    PixelToConveyorMapper
-)
 from utils.conveyor_tracker import ConveyorTracker
+from utils.uart_handler import KoneksiUART
+from utils.uart_protocol import PixelToConveyorMapper, format_ascii_debug
 
 DEFAULT_MODEL = ROOT_DIR / "03_Models" / "best.pt"
 DEFAULT_OUTPUT_DIR = ROOT_DIR / "05_Hasil_Pengujian" / "video_test_results"
@@ -126,7 +121,7 @@ def run_video_test(args):
     video_writer = None
     if args.save_video:
         out_video_path = out_dir / f"result_{video_path.stem}.mp4"
-        fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+        fourcc = cv2.VideoWriter.fourcc(*'mp4v')
         video_writer = cv2.VideoWriter(
             str(out_video_path), fourcc, video_fps,
             (video_width, video_height)
@@ -153,10 +148,10 @@ def run_video_test(args):
             print("    Data koreksi akan dikirim ke ESP32.")
             print("    Output ESP32 akan muncul di Serial Monitor Arduino IDE.")
         else:
-            print(f"\n[!] ESP32 tidak terhubung. Berjalan dalam mode SIMULASI.")
+            print("\n[!] ESP32 tidak terhubung. Berjalan dalam mode SIMULASI.")
             print("    Data UART akan ditampilkan di terminal ini saja.")
     else:
-        print(f"\n[i] Mode OFFLINE (tanpa UART). Hanya inferensi dan visualisasi.")
+        print("\n[i] Mode OFFLINE (tanpa UART). Hanya inferensi dan visualisasi.")
 
     # ─── CSV header ───
     csv_headers = [
@@ -210,7 +205,7 @@ def run_video_test(args):
             t_inf_ms = (time.perf_counter() - t0) * 1000.0
 
             annotated_frame = frame.copy()
-            frame_detections = []
+            frame_detections: list[dict[str, Any]] = []
 
             for r in results:
                 for idx_b, box in enumerate(r.boxes):
@@ -257,27 +252,23 @@ def run_video_test(args):
 
                     if uart:
                         if args.legacy_uart:
-                            msg_to_send = obj['uart_msg']
-                            berhasil = uart.kirim(msg_to_send, force=True)
-                        else:
-                            pkt = encode_detection_packet(
-                                obj_id=obj['track_id'],
-                                class_id=obj['class_id'],
-                                x_mm=x_mm,
-                                y_mm=y_mm,
-                                angle_deg=obj['angle'],
-                                servo_correction_deg=obj['correction']
-                            )
-                            berhasil = uart.kirim(pkt.decode('latin-1') if isinstance(pkt, bytes) else pkt, force=True)
+                            print("    [UART] --legacy-uart ASCII tidak didukung oleh KoneksiUART biner; mengirim paket biner 18-byte.")
+                        berhasil = uart.kirim_deteksi(
+                            obj_id=obj['track_id'],
+                            class_id=obj['class_id'],
+                            x_mm=x_mm,
+                            y_mm=y_mm,
+                            angle_deg=obj['angle'],
+                            servo_correction_deg=obj['correction'],
+                            force=True,
+                        )
 
                         if berhasil:
                             dbg = format_ascii_debug(obj['track_id'], obj['class_id'], x_mm, y_mm, obj['angle'], obj['correction'])
                             print(f"    [UART -> STM32] Frame {frame_count:>5} Track #{obj['track_id']}: {dbg.strip()}")
-
-                        ack = uart.baca_respon()
-                        if ack:
-                            esp32_ack = ack
-                            print(f"    [STM32 -> PC  ] Balasan: {ack}")
+                            esp32_ack = "QUEUED"
+                        else:
+                            esp32_ack = "NOT_READY_OR_REJECTED"
 
                     hasil_rekap.append([
                         total_deteksi, frame_count,
@@ -304,13 +295,24 @@ def run_video_test(args):
                     total_deteksi += 1
                     esp32_ack = ""
                     if uart:
-                        berhasil = uart.kirim(det['uart_msg'])
+                        x1, y1, x2, y2 = det['bbox']
+                        cx, cy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
+                        x_mm, y_mm = coord_mapper.pixel_to_mm(cx, cy)
+                        berhasil = uart.kirim_deteksi(
+                            obj_id=total_deteksi,
+                            class_id=det['class_id'],
+                            x_mm=x_mm,
+                            y_mm=y_mm,
+                            angle_deg=det['angle'],
+                            servo_correction_deg=det['correction'],
+                            force=True,
+                        )
                         if berhasil:
-                            print(f"    [UART -> ESP32] Frame {frame_count:>5}: {det['uart_msg'].strip()}")
-                        ack = uart.baca_respon()
-                        if ack:
-                            esp32_ack = ack
-                            print(f"    [ESP32 -> PC  ] Balasan: {ack}")
+                            dbg = format_ascii_debug(total_deteksi, det['class_id'], x_mm, y_mm, det['angle'], det['correction'])
+                            print(f"    [UART -> STM32] Frame {frame_count:>5}: {dbg.strip()}")
+                            esp32_ack = "QUEUED"
+                        else:
+                            esp32_ack = "NOT_READY_OR_REJECTED"
 
                     hasil_rekap.append([
                         total_deteksi, frame_count,
@@ -327,7 +329,7 @@ def run_video_test(args):
                           f"{det['class_name']:<22} | {det['conf']*100:>5.1f}% | {det['status_qc']:<25} | {det['uart_msg'].strip():<20}")
 
             # ─── Status Header Bar pada frame ───
-            h, w = frame.shape[:2]
+            _h, w = frame.shape[:2]
             cv2.rectangle(annotated_frame, (0, 0), (w, 40), (15, 15, 15), -1)
 
             # Progress bar
@@ -407,7 +409,7 @@ def run_video_test(args):
         print(f"  Video Beranotasi   : {out_video_path}")
     if uart and uart.is_connected:
         print(f"  UART ESP32         : Data terkirim ke {uart.port}")
-        print(f"                       Cek Serial Monitor Arduino IDE untuk log ESP32")
+        print("                       Cek Serial Monitor Arduino IDE untuk log ESP32")
     print("=" * 75 + "\n")
 
 

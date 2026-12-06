@@ -6,10 +6,9 @@
 ===============================================================================
 """
 
-import os
-import sys
-import io
 import argparse
+import io
+import sys
 from pathlib import Path
 
 if sys.stdout.encoding != 'utf-8':
@@ -41,7 +40,7 @@ def train(args):
     model = YOLO(args.model)
 
     # Pelatihan dengan Hyperparameter Anti-Overfitting
-    results = model.train(
+    model.train(
         data=str(DATA_YAML),
         epochs=args.epochs,
         batch=args.batch,

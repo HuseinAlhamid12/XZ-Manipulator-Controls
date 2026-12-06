@@ -13,7 +13,7 @@
   - **Vision:** Overhead camera $\to$ PC running Ultralytics YOLO + Continuous Angle Estimation $\to$ Camera-to-Conveyor coordinate mapping (pixel to mm; optional homography supported).
   - **Microcontroller:** **STM32H723ZET6** (`BIGTREETECH SKR Octopus Pro V1.1`, migrated from initial STM32F446RE baseline) with DMA UART (`USART2`). Both the `motion_diagnostics` and `stallguard_cli` firmware profiles use a cooperative foreground state machine; FreeRTOS integration is not part of the current firmware.
   - **Motion Controller:** STM32 controls **TMC2240** stepper drivers (`SPI1` / Step-Dir) for X and Z axes, with **AS5600** magnetic encoders (`I2C1` / `I2C4`) and vacuum solenoid valve.
-  - **Sorting Jig & Conveyor Line:** Coordinated with **OMRON CP2E-N PLC** via Modbus TCP/IP.
+  - **Sorting Jig & Conveyor Line:** Coordinated with **OMRON CP2E-N PLC** via Modbus TCP/IP *(thesis design intent; not yet implemented in `VisionSystem/`)*.
 
 ---
 
@@ -59,11 +59,11 @@ Byte 5   : Class ID (0 = Non-Elco, 1 = Elco Benar, 2 = Elco Salah)
 Byte 6-7 : Target X Position on Conveyor in mm (int16_t, e.g. 0.1 mm resolution)
 Byte 8-9 : Target Y Position on Conveyor in mm (int16_t, e.g. 0.1 mm resolution)
 Byte 10-11: Orientation Angle in degrees * 10 (int16_t, 0 - 3600)
-Byte 12-13: Servo Correction in degrees * 10 (int16_t, 0 - 1800)
+Byte 12-13: Servo Correction in degrees * 10 (int16_t, signed -1800 to +1800)
 Byte 14-15: CRC16-CCITT Checksum
 Byte 16-17: Delimiter / Tail (0x0D 0x0A -> \r\n)
 ```
-- Provide both binary framing and a human-readable ASCII fallback mode for debug monitoring.
+- Provide binary framing for STM32 wire transport and a local human-readable ASCII formatter (`format_ascii_debug`) for display only *(superseded: no on-wire ASCII fallback in `motion_diagnostics`)*.
 - Include camera-to-conveyor pixel-to-millimeter homography / scaling configuration.
 
 ### Step 3: Conveyor Tracking & Event Debouncing
@@ -97,11 +97,11 @@ Create an autonomous test script: `tests/verify_vision_system.py` that runs with
 
 Do not consider your work done until every checkbox below is verified:
 
-- [x] `utils/angle_calculator.py` outputs continuous angles across $0^\circ$–$360^\circ$ (verified on non-orthogonal rotations).
-- [x] No hardcoded class name fallbacks for angle logic.
+- [x] `utils/angle_calculator.py` outputs continuous angles across $0^\circ$–$360^\circ$ (verified on synthetic non-orthogonal ROIs).
+- [x] No hardcoded class-name fallbacks for physical angle calculation on capacitor (`elco`) objects.
 - [x] Framed UART packet contains conveyor coordinates $(X, Y)$ in mm and CRC16 checksum.
-- [x] Conveyor tracker queues each capacitor exactly once without serial flooding.
+- [x] Conveyor tracker latches each tracked capacitor once at the inspection line without per-frame serial flooding.
 - [x] All flash-wear NVS writes removed from the real-time loop in `firmware_esp32.ino`.
 - [x] All blocking `delay()` calls removed from firmware.
 - [x] All hardcoded user paths (`C:\Users\HUSEN\...`) removed from `.bat` launchers.
-- [x] `python tests/verify_vision_system.py` runs and passes with exit code 0.
+- [x] `uv run --project VisionSystem python VisionSystem\tests\verify_vision_system.py` runs and passes with exit code 0.

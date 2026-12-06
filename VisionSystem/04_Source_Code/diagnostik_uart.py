@@ -8,6 +8,7 @@
 
 import sys
 import time
+
 import serial
 import serial.tools.list_ports
 
@@ -62,7 +63,7 @@ try:
     ser.open()
     print(f"  ✅ BERHASIL membuka {target_port} (DTR=OFF, RTS=OFF)")
     metode = "tanpa_DTR"
-except Exception as e:
+except (serial.SerialException, OSError) as e:
     print(f"  ❌ GAGAL membuka {target_port}: {e}")
     print()
     print("  ╔══════════════════════════════════════════════════════════╗")
@@ -75,13 +76,13 @@ except Exception as e:
     print("  ╚══════════════════════════════════════════════════════════╝")
     
     # Coba cek apakah bisa dengan metode normal
-    print(f"\n  Mencoba metode alternatif (dengan DTR)...")
+    print("\n  Mencoba metode alternatif (dengan DTR)...")
     try:
         ser = serial.Serial(target_port, 115200, timeout=1.0)
-        print(f"  ✅ BERHASIL dengan metode DTR normal (ESP32 akan ter-reset)")
+        print("  ✅ BERHASIL dengan metode DTR normal (ESP32 akan ter-reset)")
         metode = "dengan_DTR"
         time.sleep(2.0)  # Tunggu ESP32 boot
-    except Exception as e2:
+    except (serial.SerialException, OSError) as e2:
         print(f"  ❌ TETAP GAGAL: {e2}")
         print()
         print("  >>> KESIMPULAN: Port COM TERKUNCI. Tutup Serial Monitor IDE! <<<")
@@ -92,7 +93,7 @@ if ser is None or not ser.is_open:
     sys.exit(1)
 
 # ─── STEP 4: Baca data boot ESP32 (jika ada) ───
-print(f"\n[STEP 4] Membaca data dari ESP32 (menunggu 2 detik)...")
+print("\n[STEP 4] Membaca data dari ESP32 (menunggu 2 detik)...")
 time.sleep(0.5)
 
 boot_data = ""
@@ -107,14 +108,14 @@ while time.time() - t_start < 2.0:
 if boot_data:
     print(f"  ✅ ESP32 merespon! ({len(boot_data)} bytes diterima)")
 else:
-    print(f"  ⚠️ Tidak ada data dari ESP32 (mungkin sudah boot sebelumnya)")
+    print("  ⚠️ Tidak ada data dari ESP32 (mungkin sudah boot sebelumnya)")
 
 # ─── STEP 5: Kirim PING ───
-print(f"\n[STEP 5] Mengirim 'PING' ke ESP32...")
+print("\n[STEP 5] Mengirim 'PING' ke ESP32...")
 try:
     ser.write(b"PING\n")
-    print(f"  → Terkirim: PING")
-except Exception as e:
+    print("  → Terkirim: PING")
+except (serial.SerialException, OSError) as e:
     print(f"  ❌ GAGAL mengirim: {e}")
     ser.close()
     sys.exit(1)
@@ -133,20 +134,20 @@ while time.time() - t_start < 2.0:
     time.sleep(0.1)
 
 if "PONG" in respon_ping or "ACK" in respon_ping:
-    print(f"  ✅ ESP32 MERESPON PING! Koneksi 2-arah berhasil!")
+    print("  ✅ ESP32 MERESPON PING! Koneksi 2-arah berhasil!")
 elif respon_ping:
     print(f"  ⚠️ ESP32 merespon tapi bukan PONG: {respon_ping}")
 else:
-    print(f"  ❌ ESP32 TIDAK MERESPON PING!")
-    print(f"     → Pastikan firmware sudah di-upload ke ESP32")
-    print(f"     → Pastikan baudrate 115200 di firmware")
+    print("  ❌ ESP32 TIDAK MERESPON PING!")
+    print("     → Pastikan firmware sudah di-upload ke ESP32")
+    print("     → Pastikan baudrate 115200 di firmware")
 
 # ─── STEP 6: Kirim paket data koreksi ───
-print(f"\n[STEP 6] Mengirim paket koreksi 'K2,S180.0,R180.0'...")
+print("\n[STEP 6] Mengirim paket koreksi 'K2,S180.0,R180.0'...")
 try:
     ser.write(b"K2,S180.0,R180.0\n")
-    print(f"  → Terkirim: K2,S180.0,R180.0")
-except Exception as e:
+    print("  → Terkirim: K2,S180.0,R180.0")
+except (serial.SerialException, OSError) as e:
     print(f"  ❌ GAGAL mengirim: {e}")
     ser.close()
     sys.exit(1)
@@ -165,14 +166,14 @@ while time.time() - t_start < 2.0:
     time.sleep(0.1)
 
 if "ACK" in respon_data:
-    print(f"  ✅ ESP32 MENERIMA DATA DAN MERESPON!")
+    print("  ✅ ESP32 MENERIMA DATA DAN MERESPON!")
 elif respon_data:
     print(f"  ⚠️ Respon diterima tapi format tidak sesuai: {respon_data}")
 else:
-    print(f"  ❌ ESP32 TIDAK MERESPON DATA KOREKSI!")
+    print("  ❌ ESP32 TIDAK MERESPON DATA KOREKSI!")
 
 # ─── STEP 7: Cek log (kirim LOG) ───
-print(f"\n[STEP 7] Meminta LOG dari ESP32...")
+print("\n[STEP 7] Meminta LOG dari ESP32...")
 time.sleep(0.3)
 # Buang sisa data di buffer
 while ser.in_waiting > 0:

@@ -10,6 +10,8 @@ This project uses a **single shared CubeMX `Core/` and `Drivers/` layer** ([Moti
 | **`stallguard_cli`** | [`Apps/stallguard_cli/`](Apps/stallguard_cli/README.md) | `MotionFirmware_StallGuardCLI.*` | Interactive ASCII CLI (`USART2` + SEGGER RTT) with two-end StallGuard4 sensorless homing, full travel & encoder-ratio calibration, continuous **`soft`** and **`bounce`** cycling modes, and live closed-loop step-loss supervision. |
 | **`z_bounce_emulation`** | [`Apps/z_bounce_emulation/`](Apps/z_bounce_emulation/README.md) | `MotionFirmware_ZBounceEmulation.*` | Single-axis Z StallGuard4 bounce demo + `VisionUart` binary (`0x01`/`0x02`) & legacy ASCII responder. |
 | **`usb_cdc`** *(portable module + test app)* | [`Apps/usb_cdc/`](Apps/usb_cdc/README.md) | `MotionFirmware_UsbCdc.*` | Portable, non-blocking **TinyUSB `USB_OTG_HS` CDC** module (`PA11`/`PA12`, `HSI48+CRS`, VBUS override) ready to drop into any motion profile via `add_usb_cdc_module()`, plus a standalone Virtual COM verification app (`PING`/`INFO`/`STAT`/`BINTEST`). |
+| **`motion_characterization`** | [`Apps/motion_characterization/`](Apps/motion_characterization/README.md) | `MotionFirmware_Characterization.*` | Isolated, passive-by-default metrology firmware over native USB-C CDC for encoder, SPI, and step/axis characterization (`motion-characterize` CLI). |
+| **`as5600_tuner`** | [`Apps/as5600_tuner/`](Apps/as5600_tuner/README.md) | `MotionFirmware_AS5600Tuner.*` | Standalone passive AS5600 magnet alignment, volatile `CONF` filter sweep, NDJSON capture, and Scrutiny RTT debugger profile. |
 
 ---
 
@@ -36,7 +38,7 @@ This project uses a **single shared CubeMX `Core/` and `Drivers/` layer** ([Moti
 
 ## 2. Building All Firmware Targets
 
-A single CMake build compiles the shared STM32H7 HAL once and produces `.elf`, `.hex`, and `.bin` images for **all four profiles** side-by-side in `build/<Preset>/` (`MotionFirmware_Diagnostics.*`, `MotionFirmware_StallGuardCLI.*`, `MotionFirmware_ZBounceEmulation.*`, and `MotionFirmware_UsbCdc.*`), while copying the selected preset's default profile to `MotionFirmware.*`:
+A single CMake build compiles the shared STM32H7 HAL once and produces `.elf`, `.hex`, and `.bin` images for **all six profiles** side-by-side in `build/<Preset>/` (`MotionFirmware_Diagnostics.*`, `MotionFirmware_StallGuardCLI.*`, `MotionFirmware_ZBounceEmulation.*`, `MotionFirmware_UsbCdc.*`, `MotionFirmware_Characterization.*`, and `MotionFirmware_AS5600Tuner.*`), while copying the selected preset's default profile to `MotionFirmware.*`:
 
 ```powershell
 # Default preset (MotionFirmware.hex = motion_diagnostics; Release preset also available):
@@ -72,6 +74,8 @@ The firmware links directly at `0x08000000` for zero-offset SWD flashing and SEG
 .\flash.cmd stallguard      # Flashes MotionFirmware_StallGuardCLI.hex
 .\flash.cmd zbounce         # Flashes MotionFirmware_ZBounceEmulation.hex
 .\flash.cmd usb_cdc         # Flashes MotionFirmware_UsbCdc.hex
+.\flash.cmd characterization # Flashes MotionFirmware_Characterization.hex
+.\flash.cmd as5600_tuner    # Flashes MotionFirmware_AS5600Tuner.hex
 # Or via USB-C DFU (STM32CubeProgrammer CLI, BOOT0 jumper fitted, flashes build\Release or build\Debug MotionFirmware.bin):
 .\flash_dfu.cmd
 # Or standalone J-Link batch script (expects C:\Program Files\SEGGER\JLink_V978\JLink.exe):
@@ -89,7 +93,7 @@ The firmware links directly at `0x08000000` for zero-offset SWD flashing and SEG
 ```
 
 > [!NOTE]
-> `flash.cmd`, `rtt.cmd`, `reset.cmd`, `erase.cmd`, `gdb_server.cmd`, `backup_bootloader.cmd`, and `restore_bootloader.cmd` invoke `C:\tools\jlink\` targeting `-device STM32H723ZE`, or you can flash/stream RTT from any `.elf` directly with `probe-rs run --chip STM32H723ZETx build\Debug\MotionFirmware.elf`. See [`docs/hardware/wiring.md` Section 6](../../docs/hardware/wiring.md#6-swd-debug-probe-connection-j72) for wiring a NUCLEO-F446RE (`CN2`/`CN4`) J-Link OB probe to Octopus Pro `J72` (`SWD`).
+> `flash.cmd`, `rtt.cmd`, `reset.cmd`, `erase.cmd`, `gdb_server.cmd`, `backup_bootloader.cmd`, and `restore_bootloader.cmd` invoke `C:\tools\jlink\` targeting `-device STM32H723ZE` (whereas standalone `flash_jlink.bat` and `open_rtt_viewer.bat` expect `C:\Program Files\SEGGER\JLink_V978\`), or you can flash/stream RTT from any `.elf` directly with `probe-rs run --chip STM32H723ZETx build\Debug\MotionFirmware.elf`. See [`docs/hardware/wiring.md` Section 6](../../docs/hardware/wiring.md#6-swd-debug-probe-connection-j72) for wiring a NUCLEO-F446RE (`CN2`/`CN4`) J-Link OB probe to Octopus Pro `J72` (`SWD`).
 
 ---
 

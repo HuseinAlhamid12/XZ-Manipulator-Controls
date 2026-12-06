@@ -5,6 +5,7 @@ Husein Alhamid (4212301035)
 """
 
 import math
+
 import cv2
 import numpy as np
 
@@ -82,7 +83,6 @@ def hitung_sudut_kontur(roi_bgr: np.ndarray) -> float:
     blurred = cv2.GaussianBlur(gray, (5, 5), 0)
 
     # Try both threshold polarities and pick the one with better contour
-    best_cnt = None
     best_rect = None
     best_aspect = 0.0
 
@@ -117,7 +117,6 @@ def hitung_sudut_kontur(roi_bgr: np.ndarray) -> float:
         # capacitor body detection)
         if aspect > best_aspect:
             best_aspect = aspect
-            best_cnt = cnt
             best_rect = rect
 
     if best_rect is None:
@@ -202,7 +201,7 @@ def hitung_sudut_kontur(roi_bgr: np.ndarray) -> float:
     return round(sudut_360, 2)
 
 
-def evaluasi_qc_dan_servo(class_id: int, class_name: str, roi_bgr: np.ndarray = None, sudut_manual: float = None):
+def evaluasi_qc_dan_servo(class_id: int, class_name: str, roi_bgr: np.ndarray | None = None, sudut_manual: float | None = None):
     """
     Menentukan status QC, deviasi sudut, koreksi putaran micro-servo (CW),
     serta format framing UART ke ESP32.

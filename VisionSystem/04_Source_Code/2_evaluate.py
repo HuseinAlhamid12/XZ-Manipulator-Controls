@@ -7,10 +7,9 @@
 ===============================================================================
 """
 
-import os
-import sys
-import io
 import argparse
+import io
+import sys
 from pathlib import Path
 
 if sys.stdout.encoding != 'utf-8':
@@ -97,8 +96,7 @@ def evaluate(args):
         f.write(f"Recall (Avg)     : {rec:.4f} ({rec*100:.2f}%)\n")
         f.write(f"F1-Score (Avg)   : {f1:.4f} ({f1*100:.2f}%)\n\n")
         f.write("RINCIAN PER KELAS:\n")
-        for line in per_class_lines:
-            f.write(f"  - {line}\n")
+        f.writelines(f"  - {line}\n" for line in per_class_lines)
         f.write("=================================================================\n")
 
     print(f"\n[✓] Laporan metrik tersimpan di: {laporan_path}")
