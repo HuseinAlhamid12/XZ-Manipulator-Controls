@@ -1,0 +1,53 @@
+{
+  "hello": {
+    "schema_version": 1,
+    "seq": 1,
+    "kind": "hello",
+    "profile": "as5600_tuner",
+    "commands": [
+      "STATUS",
+      "CONF <x|z> <sf:2|4|8|16> [hyst:0..3] [fth:0..7]",
+      "CAPTURE <x|z> [rate_hz:50..1000] [n:64..4096]",
+      "STREAM <x|z> [rate_hz:10..500]",
+      "STOP"
+    ]
+  },
+  "status": [
+    {
+      "schema_version": 1,
+      "seq": 2,
+      "kind": "status",
+      "profile": "as5600_tuner",
+      "axis": "x",
+      "ok": true,
+      "t_us": 2421522,
+      "raw": 486,
+      "conf": 768,
+      "sf": 2,
+      "status": 39,
+      "md": true,
+      "ml": false,
+      "mh": false,
+      "agc": 121,
+      "mag": 2080
+    },
+    {
+      "schema_version": 1,
+      "seq": 3,
+      "kind": "status",
+      "profile": "as5600_tuner",
+      "axis": "z",
+      "ok": true,
+      "t_us": 2423970,
+      "raw": 2612,
+      "conf": 768,
+      "sf": 2,
+      "status": 103,
+      "md": true,
+      "ml": false,
+      "mh": false,
+      "agc": 73,
+      "mag": 2123
+    }
+  ]
+}

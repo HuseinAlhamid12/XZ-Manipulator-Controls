@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-06T15:30:29.077604+00:00",
+  "generated_utc": "2026-12-07T18:02:52.488784+00:00",
   "record_dir": "docs\\testing\\records\\as5600_weak_magnet_baseline_20261206",
   "figures": [
     "fig1_rotation_360_profile.png",
@@ -9,41 +9,6 @@
   ],
   "phase1a_rotation_360": {
     "x": {
-      "encoder_sign": 1,
-      "n_stops": 51,
-      "mag_min": 2113.0,
-      "mag_max": 2138.0,
-      "mag_mean": 2124.4673267326734,
-      "mag_modulation_pct": 1.09,
-      "agc_min": 71,
-      "agc_max": 71,
-      "agc_mean": 71.0,
-      "ml_duty_pct": 0.0,
-      "md_duty_pct": 100.0,
-      "mh_duty_pct": 0.0,
-      "inl_rms_deg": 0.3002,
-      "inl_p2p_deg": 1.0758,
-      "inl_max_abs_deg": 0.6466,
-      "inl_p2p_cnt": 12.24,
-      "fwd_rev_hyst_rms_deg": 0.1192,
-      "fwd_rev_hyst_max_deg": 0.1758,
-      "closure_360_err_deg": -0.1582,
-      "return_0_err_deg": 0.0176,
-      "per_stop_std_mean_cnt": 0.104,
-      "per_stop_std_max_cnt": 0.548,
-      "i2c_errors_max": 0,
-      "harmonics_deg": {
-        "h1": 0.3639,
-        "h2": 0.2084,
-        "h3": 0.0464,
-        "h4": 0.0448,
-        "h5": 0.0159,
-        "h6": 0.0055,
-        "h7": 0.0009,
-        "h8": 0.011
-      }
-    },
-    "z": {
       "encoder_sign": 1,
       "n_stops": 51,
       "mag_min": 1654.0,
@@ -77,64 +42,45 @@
         "h7": 0.0034,
         "h8": 0.0099
       }
+    },
+    "z": {
+      "encoder_sign": 1,
+      "n_stops": 51,
+      "mag_min": 2113.0,
+      "mag_max": 2138.0,
+      "mag_mean": 2124.4673267326734,
+      "mag_modulation_pct": 1.09,
+      "agc_min": 71,
+      "agc_max": 71,
+      "agc_mean": 71.0,
+      "ml_duty_pct": 0.0,
+      "md_duty_pct": 100.0,
+      "mh_duty_pct": 0.0,
+      "inl_rms_deg": 0.3002,
+      "inl_p2p_deg": 1.0758,
+      "inl_max_abs_deg": 0.6466,
+      "inl_p2p_cnt": 12.24,
+      "fwd_rev_hyst_rms_deg": 0.1192,
+      "fwd_rev_hyst_max_deg": 0.1758,
+      "closure_360_err_deg": -0.1582,
+      "return_0_err_deg": 0.0176,
+      "per_stop_std_mean_cnt": 0.104,
+      "per_stop_std_max_cnt": 0.548,
+      "i2c_errors_max": 0,
+      "harmonics_deg": {
+        "h1": 0.3639,
+        "h2": 0.2084,
+        "h3": 0.0464,
+        "h4": 0.0448,
+        "h5": 0.0159,
+        "h6": 0.0055,
+        "h7": 0.0009,
+        "h8": 0.011
+      }
     }
   },
   "phase1b_repeatability": {
     "x": {
-      "slow_0.25rps": {
-        "cycles": 5,
-        "speed_rps": 0.25,
-        "revs": 1.0,
-        "return_err_mean_cnt": -0.4,
-        "return_err_max_abs_cnt": 2.0,
-        "return_err_max_abs_deg": 0.1758,
-        "fwd_err_mean_cnt": -2.4,
-        "fwd_err_std_cnt": 0.89,
-        "rev_err_mean_cnt": -2.0,
-        "ml_any_cycles": 0,
-        "errors_end": 0
-      },
-      "med_1.0rps": {
-        "cycles": 5,
-        "speed_rps": 1.0,
-        "revs": 1.0,
-        "return_err_mean_cnt": 0.2,
-        "return_err_max_abs_cnt": 1.0,
-        "return_err_max_abs_deg": 0.0879,
-        "fwd_err_mean_cnt": -1.8,
-        "fwd_err_std_cnt": 0.45,
-        "rev_err_mean_cnt": -2.0,
-        "ml_any_cycles": 0,
-        "errors_end": 0
-      },
-      "fast_2.5rps": {
-        "cycles": 5,
-        "speed_rps": 2.5,
-        "revs": 1.0,
-        "return_err_mean_cnt": 0.2,
-        "return_err_max_abs_cnt": 1.0,
-        "return_err_max_abs_deg": 0.0879,
-        "fwd_err_mean_cnt": -1.6,
-        "fwd_err_std_cnt": 0.89,
-        "rev_err_mean_cnt": -1.8,
-        "ml_any_cycles": 0,
-        "errors_end": 0
-      },
-      "long_5rev_1.5rps": {
-        "cycles": 2,
-        "speed_rps": 1.5,
-        "revs": 5.0,
-        "return_err_mean_cnt": 0.0,
-        "return_err_max_abs_cnt": 0.0,
-        "return_err_max_abs_deg": 0.0,
-        "fwd_err_mean_cnt": -2.0,
-        "fwd_err_std_cnt": 0.0,
-        "rev_err_mean_cnt": -2.0,
-        "ml_any_cycles": 0,
-        "errors_end": 0
-      }
-    },
-    "z": {
       "slow_0.25rps": {
         "cycles": 5,
         "speed_rps": 0.25,
@@ -187,36 +133,64 @@
         "ml_any_cycles": 2,
         "errors_end": 0
       }
+    },
+    "z": {
+      "slow_0.25rps": {
+        "cycles": 5,
+        "speed_rps": 0.25,
+        "revs": 1.0,
+        "return_err_mean_cnt": -0.4,
+        "return_err_max_abs_cnt": 2.0,
+        "return_err_max_abs_deg": 0.1758,
+        "fwd_err_mean_cnt": -2.4,
+        "fwd_err_std_cnt": 0.89,
+        "rev_err_mean_cnt": -2.0,
+        "ml_any_cycles": 0,
+        "errors_end": 0
+      },
+      "med_1.0rps": {
+        "cycles": 5,
+        "speed_rps": 1.0,
+        "revs": 1.0,
+        "return_err_mean_cnt": 0.2,
+        "return_err_max_abs_cnt": 1.0,
+        "return_err_max_abs_deg": 0.0879,
+        "fwd_err_mean_cnt": -1.8,
+        "fwd_err_std_cnt": 0.45,
+        "rev_err_mean_cnt": -2.0,
+        "ml_any_cycles": 0,
+        "errors_end": 0
+      },
+      "fast_2.5rps": {
+        "cycles": 5,
+        "speed_rps": 2.5,
+        "revs": 1.0,
+        "return_err_mean_cnt": 0.2,
+        "return_err_max_abs_cnt": 1.0,
+        "return_err_max_abs_deg": 0.0879,
+        "fwd_err_mean_cnt": -1.6,
+        "fwd_err_std_cnt": 0.89,
+        "rev_err_mean_cnt": -1.8,
+        "ml_any_cycles": 0,
+        "errors_end": 0
+      },
+      "long_5rev_1.5rps": {
+        "cycles": 2,
+        "speed_rps": 1.5,
+        "revs": 5.0,
+        "return_err_mean_cnt": 0.0,
+        "return_err_max_abs_cnt": 0.0,
+        "return_err_max_abs_deg": 0.0,
+        "fwd_err_mean_cnt": -2.0,
+        "fwd_err_std_cnt": 0.0,
+        "rev_err_mean_cnt": -2.0,
+        "ml_any_cycles": 0,
+        "errors_end": 0
+      }
     }
   },
   "phase1c_emi_hold_vs_off": {
     "x": {
-      "drivers_off": {
-        "n": 100,
-        "rms_cnt": 0.1,
-        "rms_deg": 0.0088,
-        "p2p_cnt": 1.0,
-        "p2p_deg": 0.0879,
-        "mag_mean": 2120.1,
-        "mag_std": 0.7,
-        "agc_mean": 71.0,
-        "cs_actual_mean": 0.0,
-        "ml_pct": 0.0
-      },
-      "hold_on_24v": {
-        "n": 100,
-        "rms_cnt": 0.1969,
-        "rms_deg": 0.0173,
-        "p2p_cnt": 1.0,
-        "p2p_deg": 0.0879,
-        "mag_mean": 2120.3,
-        "mag_std": 0.7,
-        "agc_mean": 71.0,
-        "cs_actual_mean": 19.0,
-        "ml_pct": 0.0
-      }
-    },
-    "z": {
       "drivers_off": {
         "n": 100,
         "rms_cnt": 0.0,
@@ -241,12 +215,38 @@
         "cs_actual_mean": 18.0,
         "ml_pct": 100.0
       }
+    },
+    "z": {
+      "drivers_off": {
+        "n": 100,
+        "rms_cnt": 0.1,
+        "rms_deg": 0.0088,
+        "p2p_cnt": 1.0,
+        "p2p_deg": 0.0879,
+        "mag_mean": 2120.1,
+        "mag_std": 0.7,
+        "agc_mean": 71.0,
+        "cs_actual_mean": 0.0,
+        "ml_pct": 0.0
+      },
+      "hold_on_24v": {
+        "n": 100,
+        "rms_cnt": 0.1969,
+        "rms_deg": 0.0173,
+        "p2p_cnt": 1.0,
+        "p2p_deg": 0.0879,
+        "mag_mean": 2120.3,
+        "mag_std": 0.7,
+        "agc_mean": 71.0,
+        "cs_actual_mean": 19.0,
+        "ml_pct": 0.0
+      }
     }
   },
   "phase2a_sf_sweep": [
     {
       "trial_id": 1,
-      "axis": "x",
+      "axis": "z",
       "sf": 2,
       "hyst": 0,
       "fth": 0,
@@ -273,7 +273,7 @@
     },
     {
       "trial_id": 2,
-      "axis": "x",
+      "axis": "z",
       "sf": 4,
       "hyst": 0,
       "fth": 0,
@@ -300,7 +300,7 @@
     },
     {
       "trial_id": 3,
-      "axis": "x",
+      "axis": "z",
       "sf": 8,
       "hyst": 0,
       "fth": 0,
@@ -327,7 +327,7 @@
     },
     {
       "trial_id": 4,
-      "axis": "x",
+      "axis": "z",
       "sf": 16,
       "hyst": 0,
       "fth": 0,
@@ -354,7 +354,7 @@
     },
     {
       "trial_id": 5,
-      "axis": "z",
+      "axis": "x",
       "sf": 2,
       "hyst": 0,
       "fth": 0,
@@ -381,7 +381,7 @@
     },
     {
       "trial_id": 6,
-      "axis": "z",
+      "axis": "x",
       "sf": 4,
       "hyst": 0,
       "fth": 0,
@@ -408,7 +408,7 @@
     },
     {
       "trial_id": 7,
-      "axis": "z",
+      "axis": "x",
       "sf": 8,
       "hyst": 0,
       "fth": 0,
@@ -435,7 +435,7 @@
     },
     {
       "trial_id": 8,
-      "axis": "z",
+      "axis": "x",
       "sf": 16,
       "hyst": 0,
       "fth": 0,
@@ -464,7 +464,7 @@
   "phase2b_hyst_sweep": [
     {
       "trial_id": 9,
-      "axis": "x",
+      "axis": "z",
       "sf": 2,
       "hyst": 0,
       "fth": 0,
@@ -491,7 +491,7 @@
     },
     {
       "trial_id": 10,
-      "axis": "x",
+      "axis": "z",
       "sf": 2,
       "hyst": 1,
       "fth": 0,
@@ -518,7 +518,7 @@
     },
     {
       "trial_id": 11,
-      "axis": "x",
+      "axis": "z",
       "sf": 2,
       "hyst": 2,
       "fth": 0,
@@ -545,7 +545,7 @@
     },
     {
       "trial_id": 12,
-      "axis": "x",
+      "axis": "z",
       "sf": 2,
       "hyst": 3,
       "fth": 0,
@@ -572,7 +572,7 @@
     },
     {
       "trial_id": 13,
-      "axis": "z",
+      "axis": "x",
       "sf": 2,
       "hyst": 0,
       "fth": 0,
@@ -599,7 +599,7 @@
     },
     {
       "trial_id": 14,
-      "axis": "z",
+      "axis": "x",
       "sf": 2,
       "hyst": 1,
       "fth": 0,
@@ -626,7 +626,7 @@
     },
     {
       "trial_id": 15,
-      "axis": "z",
+      "axis": "x",
       "sf": 2,
       "hyst": 2,
       "fth": 0,
@@ -653,7 +653,7 @@
     },
     {
       "trial_id": 16,
-      "axis": "z",
+      "axis": "x",
       "sf": 2,
       "hyst": 3,
       "fth": 0,
@@ -682,7 +682,7 @@
   "phase2c_1khz_broadband": [
     {
       "trial_id": 17,
-      "axis": "x",
+      "axis": "z",
       "sf": 2,
       "hyst": 0,
       "fth": 0,
@@ -709,7 +709,7 @@
     },
     {
       "trial_id": 18,
-      "axis": "z",
+      "axis": "x",
       "sf": 2,
       "hyst": 0,
       "fth": 0,
@@ -766,24 +766,24 @@
     },
     "encoder_rate_x": {
       "schema_version": 1,
-      "seq": 6,
-      "request_id": 3,
-      "trial_id": 1,
+      "seq": 10,
+      "request_id": 4,
+      "trial_id": 2,
       "kind": "result",
       "axis": "x",
-      "t_us": 7689673,
+      "t_us": 9235666,
       "ok": true,
       "test": "encoder_rate",
       "windows": 3
     },
     "encoder_rate_z": {
       "schema_version": 1,
-      "seq": 10,
-      "request_id": 4,
-      "trial_id": 2,
+      "seq": 6,
+      "request_id": 3,
+      "trial_id": 1,
       "kind": "result",
       "axis": "z",
-      "t_us": 9235666,
+      "t_us": 7689673,
       "ok": true,
       "test": "encoder_rate",
       "windows": 3
@@ -814,11 +814,24 @@
     },
     "static_x": {
       "schema_version": 1,
+      "seq": 63,
+      "request_id": 8,
+      "trial_id": 6,
+      "kind": "result",
+      "axis": "x",
+      "t_us": 19509227,
+      "ok": false,
+      "test": "static",
+      "reason": "bad_magnet_status",
+      "status": 51
+    },
+    "static_z": {
+      "schema_version": 1,
       "seq": 62,
       "request_id": 7,
       "trial_id": 5,
       "kind": "result",
-      "axis": "x",
+      "axis": "z",
       "t_us": 19465308,
       "ok": true,
       "test": "static",
@@ -831,22 +844,9 @@
       "agc": 71,
       "mag": 2121
     },
-    "static_z": {
-      "schema_version": 1,
-      "seq": 63,
-      "request_id": 8,
-      "trial_id": 6,
-      "kind": "result",
-      "axis": "z",
-      "t_us": 19509227,
-      "ok": false,
-      "test": "static",
-      "reason": "bad_magnet_status",
-      "status": 51
-    },
     "enc_noise_gate": [
       {
-        "axis": "x",
+        "axis": "z",
         "sf": 2,
         "result": {
           "schema_version": 1,
@@ -854,7 +854,7 @@
           "request_id": 13,
           "trial_id": 7,
           "kind": "result",
-          "axis": "x",
+          "axis": "z",
           "t_us": 31795074,
           "ok": true,
           "status": "accepted",
@@ -862,7 +862,7 @@
         }
       },
       {
-        "axis": "x",
+        "axis": "z",
         "sf": 4,
         "result": {
           "schema_version": 1,
@@ -870,7 +870,7 @@
           "request_id": 15,
           "trial_id": 7,
           "kind": "result",
-          "axis": "x",
+          "axis": "z",
           "t_us": 34799703,
           "ok": false,
           "status": "rejected",
@@ -878,7 +878,7 @@
         }
       },
       {
-        "axis": "x",
+        "axis": "z",
         "sf": 8,
         "result": {
           "schema_version": 1,
@@ -886,7 +886,7 @@
           "request_id": 17,
           "trial_id": 8,
           "kind": "result",
-          "axis": "x",
+          "axis": "z",
           "t_us": 37941074,
           "ok": true,
           "status": "accepted",
@@ -894,7 +894,7 @@
         }
       },
       {
-        "axis": "x",
+        "axis": "z",
         "sf": 16,
         "result": {
           "schema_version": 1,
@@ -902,7 +902,7 @@
           "request_id": 19,
           "trial_id": 8,
           "kind": "result",
-          "axis": "x",
+          "axis": "z",
           "t_us": 40945703,
           "ok": false,
           "status": "rejected",
@@ -910,7 +910,7 @@
         }
       },
       {
-        "axis": "z",
+        "axis": "x",
         "sf": 2,
         "result": {
           "schema_version": 1,
@@ -918,7 +918,7 @@
           "request_id": 21,
           "trial_id": 8,
           "kind": "result",
-          "axis": "z",
+          "axis": "x",
           "t_us": 44082043,
           "ok": false,
           "test": "enc_noise",
@@ -929,7 +929,7 @@
         }
       },
       {
-        "axis": "z",
+        "axis": "x",
         "sf": 4,
         "result": {
           "schema_version": 1,
@@ -937,7 +937,7 @@
           "request_id": 23,
           "trial_id": 8,
           "kind": "result",
-          "axis": "z",
+          "axis": "x",
           "t_us": 47197739,
           "ok": false,
           "test": "enc_noise",
@@ -948,7 +948,7 @@
         }
       },
       {
-        "axis": "z",
+        "axis": "x",
         "sf": 8,
         "result": {
           "schema_version": 1,
@@ -956,7 +956,7 @@
           "request_id": 25,
           "trial_id": 8,
           "kind": "result",
-          "axis": "z",
+          "axis": "x",
           "t_us": 50291739,
           "ok": false,
           "test": "enc_noise",
@@ -967,7 +967,7 @@
         }
       },
       {
-        "axis": "z",
+        "axis": "x",
         "sf": 16,
         "result": {
           "schema_version": 1,
@@ -975,7 +975,7 @@
           "request_id": 27,
           "trial_id": 8,
           "kind": "result",
-          "axis": "z",
+          "axis": "x",
           "t_us": 53399739,
           "ok": false,
           "test": "enc_noise",

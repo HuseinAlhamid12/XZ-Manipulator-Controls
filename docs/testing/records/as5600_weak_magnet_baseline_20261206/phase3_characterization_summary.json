@@ -29,24 +29,24 @@
   },
   "encoder_rate_x": {
     "schema_version": 1,
-    "seq": 6,
-    "request_id": 3,
-    "trial_id": 1,
+    "seq": 10,
+    "request_id": 4,
+    "trial_id": 2,
     "kind": "result",
     "axis": "x",
-    "t_us": 7689673,
+    "t_us": 9235666,
     "ok": true,
     "test": "encoder_rate",
     "windows": 3
   },
   "encoder_rate_z": {
     "schema_version": 1,
-    "seq": 10,
-    "request_id": 4,
-    "trial_id": 2,
+    "seq": 6,
+    "request_id": 3,
+    "trial_id": 1,
     "kind": "result",
     "axis": "z",
-    "t_us": 9235666,
+    "t_us": 7689673,
     "ok": true,
     "test": "encoder_rate",
     "windows": 3
@@ -77,11 +77,24 @@
   },
   "static_x": {
     "schema_version": 1,
+    "seq": 63,
+    "request_id": 8,
+    "trial_id": 6,
+    "kind": "result",
+    "axis": "x",
+    "t_us": 19509227,
+    "ok": false,
+    "test": "static",
+    "reason": "bad_magnet_status",
+    "status": 51
+  },
+  "static_z": {
+    "schema_version": 1,
     "seq": 62,
     "request_id": 7,
     "trial_id": 5,
     "kind": "result",
-    "axis": "x",
+    "axis": "z",
     "t_us": 19465308,
     "ok": true,
     "test": "static",
@@ -94,22 +107,9 @@
     "agc": 71,
     "mag": 2121
   },
-  "static_z": {
-    "schema_version": 1,
-    "seq": 63,
-    "request_id": 8,
-    "trial_id": 6,
-    "kind": "result",
-    "axis": "z",
-    "t_us": 19509227,
-    "ok": false,
-    "test": "static",
-    "reason": "bad_magnet_status",
-    "status": 51
-  },
   "enc_noise_gate": [
     {
-      "axis": "x",
+      "axis": "z",
       "sf": 2,
       "result": {
         "schema_version": 1,
@@ -117,7 +117,7 @@
         "request_id": 13,
         "trial_id": 7,
         "kind": "result",
-        "axis": "x",
+        "axis": "z",
         "t_us": 31795074,
         "ok": true,
         "status": "accepted",
@@ -125,7 +125,7 @@
       }
     },
     {
-      "axis": "x",
+      "axis": "z",
       "sf": 4,
       "result": {
         "schema_version": 1,
@@ -133,7 +133,7 @@
         "request_id": 15,
         "trial_id": 7,
         "kind": "result",
-        "axis": "x",
+        "axis": "z",
         "t_us": 34799703,
         "ok": false,
         "status": "rejected",
@@ -141,7 +141,7 @@
       }
     },
     {
-      "axis": "x",
+      "axis": "z",
       "sf": 8,
       "result": {
         "schema_version": 1,
@@ -149,7 +149,7 @@
         "request_id": 17,
         "trial_id": 8,
         "kind": "result",
-        "axis": "x",
+        "axis": "z",
         "t_us": 37941074,
         "ok": true,
         "status": "accepted",
@@ -157,7 +157,7 @@
       }
     },
     {
-      "axis": "x",
+      "axis": "z",
       "sf": 16,
       "result": {
         "schema_version": 1,
@@ -165,7 +165,7 @@
         "request_id": 19,
         "trial_id": 8,
         "kind": "result",
-        "axis": "x",
+        "axis": "z",
         "t_us": 40945703,
         "ok": false,
         "status": "rejected",
@@ -173,7 +173,7 @@
       }
     },
     {
-      "axis": "z",
+      "axis": "x",
       "sf": 2,
       "result": {
         "schema_version": 1,
@@ -181,7 +181,7 @@
         "request_id": 21,
         "trial_id": 8,
         "kind": "result",
-        "axis": "z",
+        "axis": "x",
         "t_us": 44082043,
         "ok": false,
         "test": "enc_noise",
@@ -192,7 +192,7 @@
       }
     },
     {
-      "axis": "z",
+      "axis": "x",
       "sf": 4,
       "result": {
         "schema_version": 1,
@@ -200,7 +200,7 @@
         "request_id": 23,
         "trial_id": 8,
         "kind": "result",
-        "axis": "z",
+        "axis": "x",
         "t_us": 47197739,
         "ok": false,
         "test": "enc_noise",
@@ -211,7 +211,7 @@
       }
     },
     {
-      "axis": "z",
+      "axis": "x",
       "sf": 8,
       "result": {
         "schema_version": 1,
@@ -219,7 +219,7 @@
         "request_id": 25,
         "trial_id": 8,
         "kind": "result",
-        "axis": "z",
+        "axis": "x",
         "t_us": 50291739,
         "ok": false,
         "test": "enc_noise",
@@ -230,7 +230,7 @@
       }
     },
     {
-      "axis": "z",
+      "axis": "x",
       "sf": 16,
       "result": {
         "schema_version": 1,
@@ -238,7 +238,7 @@
         "request_id": 27,
         "trial_id": 8,
         "kind": "result",
-        "axis": "z",
+        "axis": "x",
         "t_us": 53399739,
         "ok": false,
         "test": "enc_noise",

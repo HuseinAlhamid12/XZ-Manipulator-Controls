@@ -2,7 +2,7 @@
 """Comprehensive AS5600 magnet-strength diagnostic & thesis comparison suite.
 
 Captures quantitative before/after bench evidence comparing a healthy AS5600
-magnet (e.g. X-axis: MD=1, ML=0, AGC~71) against a weak magnet (e.g. Z-axis:
+magnet (e.g. Z-axis: MD=1, ML=0, AGC~73) against a weak magnet (e.g. X-axis:
 MD=1, ML=1, AGC=128 saturated) across three firmware profiles:
 
   1. phase1-stallguard      (MotionFirmware_StallGuardCLI):
@@ -21,7 +21,7 @@ MD=1, ML=1, AGC=128 saturated) across three firmware profiles:
   3. phase3-characterization (MotionFirmware_Characterization, 100% passive):
        - HELLO, I2C encoder_rate (x/z/both), TMC2240 spi_rate, static precision
          (x/z), and enc_noise qualification gate (documents bad_magnet_status
-         rejection on weak Z vs pass on healthy X).
+         rejection on weak axis vs pass on healthy axis).
   4. analyze                Generate 300-DPI thesis figures, summary.json, and
                             Markdown report from a capture directory.
   5. compare                Generate Before-vs-After overlay figures & delta
@@ -1052,8 +1052,24 @@ def _make_figures(
             "savefig.dpi": 300,
         }
     )
-    COL_X = "#1f77b4"  # blue = X (healthy)
-    COL_Z = "#d62728"  # red = Z (weak magnet baseline)
+    x_weak = bool(
+        (rot is not None and rot["x"]["ml_duty_pct"] > 0.0)
+        or any(t["axis"] == "x" and (int(t.get("status", 0)) & 0x10) for t in sf_trials)
+    )
+    z_weak = bool(
+        (rot is not None and rot["z"]["ml_duty_pct"] > 0.0)
+        or any(
+            t["axis"] == "z" and (int(t.get("status", 0)) & 0x10) for t in sf_trials
+        )
+    )
+    COL_X = "#d62728" if x_weak else "#1f77b4"
+    COL_Z = (
+        "#d62728"
+        if (z_weak and not x_weak)
+        else ("#ff7f0e" if z_weak else "#1f77b4" if x_weak else "#2ca02c")
+    )
+    LBL_X = "X (Weak Magnet, ML=1)" if x_weak else "X (Healthy)"
+    LBL_Z = "Z (Weak Magnet, ML=1)" if z_weak else "Z (Healthy)"
     figs_made: list[str] = []
 
     # ------------------------------------------------------------------
@@ -1062,7 +1078,7 @@ def _make_figures(
     if rot is not None:
         fig, axes = plt.subplots(2, 2, figsize=(13, 8.5), constrained_layout=True)
         fig.suptitle(
-            "AS5600 Full-Revolution (0°-360°) Characterization: X (Healthy Magnet) vs Z (Weak Magnet, ML=1)",
+            f"AS5600 Full-Revolution (0°-360°) Characterization: {LBL_X} vs {LBL_Z}",
             fontsize=13,
             fontweight="bold",
         )
@@ -1075,7 +1091,7 @@ def _make_figures(
             "-o",
             ms=3,
             color=COL_X,
-            label=f"X (I2C4) mean={rot['x']['mag_mean']:.0f}, mod={rot['x']['mag_modulation_pct']:.1f}%",
+            label=f"X (I2C1) mean={rot['x']['mag_mean']:.0f}, mod={rot['x']['mag_modulation_pct']:.1f}%",
         )
         ax.plot(
             rot["z"]["_fwd_deg"],
@@ -1083,7 +1099,7 @@ def _make_figures(
             "-s",
             ms=3,
             color=COL_Z,
-            label=f"Z (I2C1) mean={rot['z']['mag_mean']:.0f}, mod={rot['z']['mag_modulation_pct']:.1f}%",
+            label=f"Z (I2C4) mean={rot['z']['mag_mean']:.0f}, mod={rot['z']['mag_modulation_pct']:.1f}%",
         )
         ax.set_title("(a) CORDIC Magnitude vs Rotor Angle")
         ax.set_xlabel("Commanded Rotor Angle (deg)")
@@ -1178,8 +1194,8 @@ def _make_figures(
         hx = [rot["x"]["harmonics_deg"].get(f"h{k}", 0.0) for k in ks]
         hz = [rot["z"]["harmonics_deg"].get(f"h{k}", 0.0) for k in ks]
         w = 0.36
-        ax.bar(ks - w / 2, hx, width=w, color=COL_X, label="X (Healthy)")
-        ax.bar(ks + w / 2, hz, width=w, color=COL_Z, label="Z (Weak Magnet)")
+        ax.bar(ks - w / 2, hx, width=w, color=COL_X, label=LBL_X)
+        ax.bar(ks + w / 2, hz, width=w, color=COL_Z, label=LBL_Z)
         ax.set_title("(d) Spatial Harmonics of 360° Error (1st=Eccentricity, 2nd=Tilt)")
         ax.set_xlabel("Spatial Harmonic Order (cycles / rev)")
         ax.set_ylabel("Amplitude (deg)")
@@ -1203,7 +1219,9 @@ def _make_figures(
             fontweight="bold",
         )
         t_x2 = next((t for t in sf_trials if t["axis"] == "x" and t["sf"] == 2), None)
-        t_z2 = next((t for t in sf_trials if t["axis"] == "z" and t["sf"] == 2), None)
+        t_z2 = next(
+            (t for t in sf_trials if t["axis"] == "z" and t["sf"] == 2), None
+        )
 
         # Panel A: Time series at SF=2x (500 Hz)
         ax = axes[0, 0]
@@ -1247,7 +1265,8 @@ def _make_figures(
                 density=True,
                 alpha=0.6,
                 color=COL_X,
-                label=f"X (AGC={t_x2['agc']}, MAG={t_x2['mag']})",
+                label=f"X (AGC={t_x2['agc']}, MAG={t_x2['mag']}"
+                + (", ML=1)" if x_weak else ")"),
             )
             ax.hist(
                 t_z2["_x"],
@@ -1255,7 +1274,8 @@ def _make_figures(
                 density=True,
                 alpha=0.55,
                 color=COL_Z,
-                label=f"Z (AGC={t_z2['agc']}, MAG={t_z2['mag']}, ML=1)",
+                label=f"Z (AGC={t_z2['agc']}, MAG={t_z2['mag']}"
+                + (", ML=1)" if z_weak else ")"),
             )
         ax.set_title("(b) Standstill Noise Distribution (SF=2x, HYST=0)")
         ax.set_xlabel("Angle Deviation from Mean (counts, 1 cnt = 0.0879°)")
@@ -1437,10 +1457,8 @@ def _make_figures(
             ]
             pos = np.arange(2)
             w = 0.34
-            b1 = ax.bar(pos - w / 2, x_vals, width=w, color=COL_X, label="X (Healthy)")
-            b2 = ax.bar(
-                pos + w / 2, z_vals, width=w, color=COL_Z, label="Z (Weak Magnet)"
-            )
+            b1 = ax.bar(pos - w / 2, x_vals, width=w, color=COL_X, label=LBL_X)
+            b2 = ax.bar(pos + w / 2, z_vals, width=w, color=COL_Z, label=LBL_Z)
             for bars in (b1, b2):
                 for bar in bars:
                     h = bar.get_height()
@@ -1482,8 +1500,8 @@ def _make_figures(
         ax = axes[0]
         x_ret = [rep["x"][p]["return_err_max_abs_deg"] for p in profs]
         z_ret = [rep["z"][p]["return_err_max_abs_deg"] for p in profs]
-        ax.bar(pos - w / 2, x_ret, width=w, color=COL_X, label="X (Healthy)")
-        ax.bar(pos + w / 2, z_ret, width=w, color=COL_Z, label="Z (Weak Magnet)")
+        ax.bar(pos - w / 2, x_ret, width=w, color=COL_X, label=LBL_X)
+        ax.bar(pos + w / 2, z_ret, width=w, color=COL_Z, label=LBL_Z)
         ax.set_title("(a) Max Bidirectional Return-to-Zero Error")
         ax.set_ylabel("Max |Return Error| (deg)")
         ax.set_xticks(pos)
@@ -1494,8 +1512,8 @@ def _make_figures(
         ax = axes[1]
         x_fe = [abs(rep["x"][p]["fwd_err_mean_cnt"]) * DEG_PER_COUNT for p in profs]
         z_fe = [abs(rep["z"][p]["fwd_err_mean_cnt"]) * DEG_PER_COUNT for p in profs]
-        ax.bar(pos - w / 2, x_fe, width=w, color=COL_X, label="X (Healthy)")
-        ax.bar(pos + w / 2, z_fe, width=w, color=COL_Z, label="Z (Weak Magnet)")
+        ax.bar(pos - w / 2, x_fe, width=w, color=COL_X, label=LBL_X)
+        ax.bar(pos + w / 2, z_fe, width=w, color=COL_Z, label=LBL_Z)
         ax.set_title("(b) Mean Endpoint Displacement Error (|Δθ_meas - Δθ_cmd|)")
         ax.set_ylabel("Mean |Displacement Error| (deg)")
         ax.set_xticks(pos)
@@ -1571,9 +1589,16 @@ def cmd_compare(args: argparse.Namespace) -> int:
     b_sf = _load_tuner_trials(before_dir / "phase2a_sf_sweep_events.jsonl")
     a_sf = _load_tuner_trials(after_dir / "phase2a_sf_sweep_events.jsonl")
 
+    ax_key = getattr(args, "axis", "auto")
+    if ax_key == "auto":
+        ax_key = (
+            "x" if b_rot["x"]["ml_duty_pct"] >= b_rot[ax_key]["ml_duty_pct"] else "z"
+        )
+    ax_lbl = ax_key.upper()
+
     fig, axes = plt.subplots(2, 2, figsize=(13, 8.5), constrained_layout=True)
     fig.suptitle(
-        "Z-Axis AS5600 Magnet Airgap Remediation: Before (Weak, ML=1) vs After (Fixed)",
+        f"{ax_lbl}-Axis AS5600 Magnet Airgap Remediation: Before (Weak, ML=1) vs After (Fixed)",
         fontsize=13,
         fontweight="bold",
     )
@@ -1581,22 +1606,22 @@ def cmd_compare(args: argparse.Namespace) -> int:
 
     ax = axes[0, 0]
     ax.plot(
-        b_rot["z"]["_fwd_deg"],
-        b_rot["z"]["_fwd_mag"],
+        b_rot[ax_key]["_fwd_deg"],
+        b_rot[ax_key]["_fwd_mag"],
         "-s",
         ms=3,
         color=COL_B,
-        label=f"Before (mean={b_rot['z']['mag_mean']:.0f})",
+        label=f"Before (mean={b_rot[ax_key]['mag_mean']:.0f})",
     )
     ax.plot(
-        a_rot["z"]["_fwd_deg"],
-        a_rot["z"]["_fwd_mag"],
+        a_rot[ax_key]["_fwd_deg"],
+        a_rot[ax_key]["_fwd_mag"],
         "-o",
         ms=3,
         color=COL_A,
-        label=f"After (mean={a_rot['z']['mag_mean']:.0f})",
+        label=f"After (mean={a_rot[ax_key]['mag_mean']:.0f})",
     )
-    ax.set_title("(a) Z-Axis CORDIC Magnitude(θ)")
+    ax.set_title(f"(a) {ax_lbl}-Axis CORDIC Magnitude(θ)")
     ax.set_xlabel("Angle (deg)")
     ax.set_ylabel("MAGNITUDE (counts)")
     ax.grid(True, alpha=0.3)
@@ -1604,24 +1629,24 @@ def cmd_compare(args: argparse.Namespace) -> int:
 
     ax = axes[0, 1]
     ax.plot(
-        b_rot["z"]["_fwd_deg"],
-        b_rot["z"]["_fwd_agc"],
+        b_rot[ax_key]["_fwd_deg"],
+        b_rot[ax_key]["_fwd_agc"],
         "-s",
         ms=3,
         color=COL_B,
-        label=f"Before (AGC={b_rot['z']['agc_mean']:.0f}, ML={b_rot['z']['ml_duty_pct']:.0f}%)",
+        label=f"Before (AGC={b_rot[ax_key]['agc_mean']:.0f}, ML={b_rot[ax_key]['ml_duty_pct']:.0f}%)",
     )
     ax.plot(
-        a_rot["z"]["_fwd_deg"],
-        a_rot["z"]["_fwd_agc"],
+        a_rot[ax_key]["_fwd_deg"],
+        a_rot[ax_key]["_fwd_agc"],
         "-o",
         ms=3,
         color=COL_A,
-        label=f"After (AGC={a_rot['z']['agc_mean']:.0f}, ML={a_rot['z']['ml_duty_pct']:.0f}%)",
+        label=f"After (AGC={a_rot[ax_key]['agc_mean']:.0f}, ML={a_rot[ax_key]['ml_duty_pct']:.0f}%)",
     )
     ax.axhline(128, color="black", ls="--", lw=1)
     ax.axhline(64, color="green", ls=":", lw=1)
-    ax.set_title("(b) Z-Axis AGC(θ)")
+    ax.set_title(f"(b) {ax_lbl}-Axis AGC(θ)")
     ax.set_xlabel("Angle (deg)")
     ax.set_ylabel("AGC (0-128)")
     ax.set_ylim(0, 140)
@@ -1630,22 +1655,22 @@ def cmd_compare(args: argparse.Namespace) -> int:
 
     ax = axes[1, 0]
     ax.plot(
-        b_rot["z"]["_fwd_deg"],
-        b_rot["z"]["_fwd_err"],
+        b_rot[ax_key]["_fwd_deg"],
+        b_rot[ax_key]["_fwd_err"],
         "-",
         lw=1.6,
         color=COL_B,
-        label=f"Before (INL p2p={b_rot['z']['inl_p2p_deg']:.2f}°)",
+        label=f"Before (INL p2p={b_rot[ax_key]['inl_p2p_deg']:.2f}°)",
     )
     ax.plot(
-        a_rot["z"]["_fwd_deg"],
-        a_rot["z"]["_fwd_err"],
+        a_rot[ax_key]["_fwd_deg"],
+        a_rot[ax_key]["_fwd_err"],
         "-",
         lw=1.6,
         color=COL_A,
-        label=f"After (INL p2p={a_rot['z']['inl_p2p_deg']:.2f}°)",
+        label=f"After (INL p2p={a_rot[ax_key]['inl_p2p_deg']:.2f}°)",
     )
-    ax.set_title("(c) Z-Axis 360° Non-Linearity Residual e(θ)")
+    ax.set_title(f"(c) {ax_lbl}-Axis 360° Non-Linearity Residual e(θ)")
     ax.set_xlabel("Angle (deg)")
     ax.set_ylabel("Residual (deg)")
     ax.grid(True, alpha=0.3)
@@ -1654,35 +1679,42 @@ def cmd_compare(args: argparse.Namespace) -> int:
     ax = axes[1, 1]
     sfs = [2, 4, 8, 16]
     b_rms = [
-        next((t["rms_cnt"] for t in b_sf if t["axis"] == "z" and t["sf"] == sf), np.nan)
+        next(
+            (t["rms_cnt"] for t in b_sf if t["axis"] == ax_key and t["sf"] == sf),
+            np.nan,
+        )
         for sf in sfs
     ]
     a_rms = [
-        next((t["rms_cnt"] for t in a_sf if t["axis"] == "z" and t["sf"] == sf), np.nan)
+        next(
+            (t["rms_cnt"] for t in a_sf if t["axis"] == ax_key and t["sf"] == sf),
+            np.nan,
+        )
         for sf in sfs
     ]
-    ax.plot(sfs, b_rms, "-s", color=COL_B, lw=2, label="Before (Weak Z)")
-    ax.plot(sfs, a_rms, "-o", color=COL_A, lw=2, label="After (Fixed Z)")
-    ax.set_title("(d) Z-Axis Static RMS Noise vs Slow Filter (SF)")
+    ax.plot(sfs, b_rms, "-s", color=COL_B, lw=2, label=f"Before (Weak {ax_lbl})")
+    ax.plot(sfs, a_rms, "-o", color=COL_A, lw=2, label=f"After (Fixed {ax_lbl})")
+    ax.set_title(f"(d) {ax_lbl}-Axis Static RMS Noise vs Slow Filter (SF)")
     ax.set_xlabel("Slow Filter Factor (SF)")
     ax.set_ylabel("RMS Noise (counts)")
     ax.set_xticks(sfs)
     ax.grid(True, alpha=0.3)
     ax.legend()
 
-    fig.savefig(out_dir / "fig_compare_z_before_vs_after.png")
+    fig.savefig(out_dir / f"fig_compare_{ax_key}_before_vs_after.png")
     plt.close(fig)
 
     delta = {
         "before_dir": str(before_dir),
         "after_dir": str(after_dir),
-        "z_rotation_before": b_sum.get("phase1a_rotation_360", {}).get("z"),
-        "z_rotation_after": a_sum.get("phase1a_rotation_360", {}).get("z"),
+        "axis": ax_key,
+        "rotation_before": b_sum.get("phase1a_rotation_360", {}).get(ax_key),
+        "rotation_after": a_sum.get("phase1a_rotation_360", {}).get(ax_key),
     }
     (out_dir / "comparison_summary.json").write_text(
         json.dumps(delta, indent=2) + "\n", encoding="utf-8"
     )
-    print(f"[Compare] Wrote {out_dir / 'fig_compare_z_before_vs_after.png'}")
+    print(f"[Compare] Wrote {out_dir / f'fig_compare_{ax_key}_before_vs_after.png'}")
     return 0
 
 
@@ -1733,6 +1765,7 @@ def build_parser() -> argparse.ArgumentParser:
     pc.add_argument("--before", required=True)
     pc.add_argument("--after", required=True)
     pc.add_argument("--out", required=True)
+    pc.add_argument("--axis", choices=("auto", "x", "z"), default="auto")
     return p
 
 

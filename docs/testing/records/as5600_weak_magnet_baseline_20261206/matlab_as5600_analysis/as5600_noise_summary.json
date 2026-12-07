@@ -1,10 +1,10 @@
 {
   "source": "docs/testing/records/as5600_weak_magnet_baseline_20261206/phase2a_sf_sweep_events.jsonl",
-  "out_dir": "docs/testing/records/as5600_weak_magnet_baseline_20261206/matlab_as5600_analysis",
+  "out_dir": "docs\\testing\\records\\as5600_weak_magnet_baseline_20261206\\matlab_as5600_analysis",
   "trials": [
     {
       "trial_id": 1,
-      "axis": "x",
+      "axis": "z",
       "sf": 2,
       "rate_hz": 500,
       "hold": false,
@@ -26,7 +26,7 @@
     },
     {
       "trial_id": 2,
-      "axis": "x",
+      "axis": "z",
       "sf": 4,
       "rate_hz": 500,
       "hold": false,
@@ -48,7 +48,7 @@
     },
     {
       "trial_id": 3,
-      "axis": "x",
+      "axis": "z",
       "sf": 8,
       "rate_hz": 500,
       "hold": false,
@@ -70,7 +70,7 @@
     },
     {
       "trial_id": 4,
-      "axis": "x",
+      "axis": "z",
       "sf": 16,
       "rate_hz": 500,
       "hold": false,
@@ -92,7 +92,7 @@
     },
     {
       "trial_id": 5,
-      "axis": "z",
+      "axis": "x",
       "sf": 2,
       "rate_hz": 500,
       "hold": false,
@@ -114,7 +114,7 @@
     },
     {
       "trial_id": 6,
-      "axis": "z",
+      "axis": "x",
       "sf": 4,
       "rate_hz": 500,
       "hold": false,
@@ -136,7 +136,7 @@
     },
     {
       "trial_id": 7,
-      "axis": "z",
+      "axis": "x",
       "sf": 8,
       "rate_hz": 500,
       "hold": false,
@@ -158,7 +158,7 @@
     },
     {
       "trial_id": 8,
-      "axis": "z",
+      "axis": "x",
       "sf": 16,
       "rate_hz": 500,
       "hold": false,
