@@ -1,0 +1,252 @@
+{
+  "hello": {
+    "schema_version": 1,
+    "seq": 1,
+    "request_id": 1,
+    "trial_id": 0,
+    "kind": "hello",
+    "axis": "none",
+    "t_us": 3084054,
+    "profile": "motion_characterization",
+    "schema": 1,
+    "sysclk_hz": 400000000,
+    "tim2_hz": 1000000,
+    "tim5_hz": 200000000,
+    "spi_kernel_hz": 100000000,
+    "spi_div": 32,
+    "i2c1_timingr": 281079039,
+    "i2c4_timingr": 281079039,
+    "drv_ver": [
+      64,
+      64,
+      64
+    ],
+    "drv_gstat": [
+      0,
+      0,
+      0
+    ]
+  },
+  "encoder_rate_x": {
+    "schema_version": 1,
+    "seq": 6,
+    "request_id": 3,
+    "trial_id": 1,
+    "kind": "result",
+    "axis": "x",
+    "t_us": 7689673,
+    "ok": true,
+    "test": "encoder_rate",
+    "windows": 3
+  },
+  "encoder_rate_z": {
+    "schema_version": 1,
+    "seq": 10,
+    "request_id": 4,
+    "trial_id": 2,
+    "kind": "result",
+    "axis": "z",
+    "t_us": 9235666,
+    "ok": true,
+    "test": "encoder_rate",
+    "windows": 3
+  },
+  "encoder_rate_both": {
+    "schema_version": 1,
+    "seq": 14,
+    "request_id": 5,
+    "trial_id": 3,
+    "kind": "result",
+    "axis": "both",
+    "t_us": 12334574,
+    "ok": true,
+    "test": "encoder_rate",
+    "windows": 3
+  },
+  "spi_rate_all": {
+    "schema_version": 1,
+    "seq": 30,
+    "request_id": 6,
+    "trial_id": 4,
+    "kind": "result",
+    "axis": "all",
+    "t_us": 18905973,
+    "ok": true,
+    "test": "spi_rate",
+    "restored_div": 32
+  },
+  "static_x": {
+    "schema_version": 1,
+    "seq": 62,
+    "request_id": 7,
+    "trial_id": 5,
+    "kind": "result",
+    "axis": "x",
+    "t_us": 19465308,
+    "ok": true,
+    "test": "static",
+    "n": 1024,
+    "errors": 0,
+    "first_raw": 3103,
+    "mean_rel_x100": 0,
+    "p2p_cnt": 0,
+    "status": 39,
+    "agc": 71,
+    "mag": 2121
+  },
+  "static_z": {
+    "schema_version": 1,
+    "seq": 63,
+    "request_id": 8,
+    "trial_id": 6,
+    "kind": "result",
+    "axis": "z",
+    "t_us": 19509227,
+    "ok": false,
+    "test": "static",
+    "reason": "bad_magnet_status",
+    "status": 51
+  },
+  "enc_noise_gate": [
+    {
+      "axis": "x",
+      "sf": 2,
+      "result": {
+        "schema_version": 1,
+        "seq": 68,
+        "request_id": 13,
+        "trial_id": 7,
+        "kind": "result",
+        "axis": "x",
+        "t_us": 31795074,
+        "ok": true,
+        "status": "accepted",
+        "cmd": "run_enc_noise"
+      }
+    },
+    {
+      "axis": "x",
+      "sf": 4,
+      "result": {
+        "schema_version": 1,
+        "seq": 1573,
+        "request_id": 15,
+        "trial_id": 7,
+        "kind": "result",
+        "axis": "x",
+        "t_us": 34799703,
+        "ok": false,
+        "status": "rejected",
+        "reason": "busy_or_faulted"
+      }
+    },
+    {
+      "axis": "x",
+      "sf": 8,
+      "result": {
+        "schema_version": 1,
+        "seq": 2121,
+        "request_id": 17,
+        "trial_id": 8,
+        "kind": "result",
+        "axis": "x",
+        "t_us": 37941074,
+        "ok": true,
+        "status": "accepted",
+        "cmd": "run_enc_noise"
+      }
+    },
+    {
+      "axis": "x",
+      "sf": 16,
+      "result": {
+        "schema_version": 1,
+        "seq": 3626,
+        "request_id": 19,
+        "trial_id": 8,
+        "kind": "result",
+        "axis": "x",
+        "t_us": 40945703,
+        "ok": false,
+        "status": "rejected",
+        "reason": "busy_or_faulted"
+      }
+    },
+    {
+      "axis": "z",
+      "sf": 2,
+      "result": {
+        "schema_version": 1,
+        "seq": 4174,
+        "request_id": 21,
+        "trial_id": 8,
+        "kind": "result",
+        "axis": "z",
+        "t_us": 44082043,
+        "ok": false,
+        "test": "enc_noise",
+        "reason": "bad_magnet_status",
+        "status": 51,
+        "agc": 128,
+        "mag": 1648
+      }
+    },
+    {
+      "axis": "z",
+      "sf": 4,
+      "result": {
+        "schema_version": 1,
+        "seq": 4176,
+        "request_id": 23,
+        "trial_id": 8,
+        "kind": "result",
+        "axis": "z",
+        "t_us": 47197739,
+        "ok": false,
+        "test": "enc_noise",
+        "reason": "bad_magnet_status",
+        "status": 51,
+        "agc": 128,
+        "mag": 1648
+      }
+    },
+    {
+      "axis": "z",
+      "sf": 8,
+      "result": {
+        "schema_version": 1,
+        "seq": 4178,
+        "request_id": 25,
+        "trial_id": 8,
+        "kind": "result",
+        "axis": "z",
+        "t_us": 50291739,
+        "ok": false,
+        "test": "enc_noise",
+        "reason": "bad_magnet_status",
+        "status": 51,
+        "agc": 128,
+        "mag": 1647
+      }
+    },
+    {
+      "axis": "z",
+      "sf": 16,
+      "result": {
+        "schema_version": 1,
+        "seq": 4180,
+        "request_id": 27,
+        "trial_id": 8,
+        "kind": "result",
+        "axis": "z",
+        "t_us": 53399739,
+        "ok": false,
+        "test": "enc_noise",
+        "reason": "bad_magnet_status",
+        "status": 51,
+        "agc": 128,
+        "mag": 1647
+      }
+    }
+  ]
+}
