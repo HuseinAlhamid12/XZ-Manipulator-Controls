@@ -16,7 +16,7 @@ flowchart LR
     STOP --> M
     M --> TIM[Timer compare ISR: STEP / DIR and edge counts]
     M --> SPI[Serialized SPI1: two TMC2240s]
-    I2C[I2C1 X / I2C4 Z: periodic RAW samples] --> U[encoder_unwrap per axis]
+    I2C[I2C4 X / I2C1 Z: periodic RAW samples] --> U[encoder_unwrap per axis]
     U --> M
     M --> R[Immutable completion / home / status snapshots]
     R --> TX[Bounded USART2 TX DMA queue]
@@ -54,7 +54,7 @@ DWT busy-wait pulses (used only in the legacy `z_bounce_emulation` profile) are 
 
 | Item | Contract |
 | --- | --- |
-| Bus / source | X: `I2C1` (`PB8` SCL / `PB9` SDA on `J73`); Z: `I2C4` (`PB6` SCL / `PB7` SDA on `J43` `BL_Touch` header, powered from `J73` `3.3V`); separate devices at 7-bit `0x36`, both buses 400 kHz. Read RAW ANGLE high/low in one two-byte transaction, mask to 12 bits; do not unwrap scaled ANGLE. Thesis lines 3381–3383 assign legacy `I2C1`/`I2C3` on Nucleo-F446; the SKR Octopus Pro V1.1 H723 wiring (`wiring.md` §3) assigns `I2C1` / `I2C4` and must be verified physically, not swapped silently. |
+| Bus / source | X: `I2C4` (`PB6` SCL / `PB7` SDA on `J43` `BL_Touch` header, powered from `J35` `3.3V`); Z: `I2C1` (`PB8` SCL / `PB9` SDA on `J73`); separate devices at 7-bit `0x36`, both buses 400 kHz. Read RAW ANGLE high/low in one two-byte transaction, mask to 12 bits; do not unwrap scaled ANGLE. Thesis lines 3381–3383 assign legacy `I2C1`/`I2C3` on Nucleo-F446; the SKR Octopus Pro V1.1 H723 wiring (`wiring.md` §3) assigns `I2C1` / `I2C4` and must be verified physically, not swapped silently. |
 | Profile | Volatile documented CONF fields `0x0300`: normal power, HYST off, SF 2×, FTH off, WD off. Preserve reserved bits, read back, allow ≥1 ms setting propagation and endpoint settling. Never write OTP register `0xFF` or change range to establish zero. |
 | Cadence | **2 ms target per axis**; timestamp each accepted raw read, with conservative acquisition uncertainty. Separate raw polling from health snapshots (STATUS/AGC, nominal 20 ms and fresh at endpoints). Existing synchronous HAL port may be used in foreground with bounded timeout; an async port is optional, not a change to unwrap API. |
 | Wire budget | RAW two-byte read ≈45 SCL clocks =112.5 µs per axis at 400 kHz, or ≥0.225 ms for both serialized, excluding overhead. Full existing `as5600_read_sample` has six transactions, ≈0.6075 ms/axis, 1.215 ms serialized for both; 100 kHz cannot sustain 2 ms full samples. No sensor calls in STEP ISR. |

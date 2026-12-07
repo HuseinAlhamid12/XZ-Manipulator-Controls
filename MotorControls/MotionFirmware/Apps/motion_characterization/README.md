@@ -11,7 +11,7 @@ Isolated, passive-by-default metrology firmware (`MotionFirmware_Characterizatio
 - **One active axis per trial.** Mechanically secure inactive axes.
 - **Separate sessions:**
   - `xz`: Electrical reads on X/Z/$\theta$ allowed; X and Z may move only after live commissioning and arming; $\theta$ motion is forbidden (`no_shaft_feedback`).
-  - `theta_fixture`: Park and secure X and Z. With power OFF, mount a shaft-mounted AS5600 on $\theta$ and connect it to the I2C1 header (in place of X). Only $\theta$ may move, and only after its own live feedback check. Recommission X after restoring the harness.
+  - `theta_fixture`: Park and secure X and Z. With power OFF, mount a shaft-mounted AS5600 on $\theta$ and connect it to the I2C4 header (`J43` + `J35` 3.3 V, in place of X; keep `J43` Pin 4 `5V` unconnected). Only $\theta$ may move, and only after its own live feedback check. Recommission X after restoring the harness.
 
 ## Build (Software-Only Workstation)
 

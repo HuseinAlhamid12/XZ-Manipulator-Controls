@@ -1,6 +1,6 @@
 # MotionFirmware — STM32H723 (SKR Octopus Pro V1.1) XZ Manipulator Firmware Suite
 
-STM32H723ZET6 (`BIGTREETECH SKR Octopus Pro V1.1`, 400 MHz CPU / 200 MHz HCLK / 100 MHz APB1 & APB2 from 25 MHz HSE) firmware suite for the 2-Axis (XZ) Cartesian manipulator, driving **Trinamic TMC2240** stepper drivers (shared `SPI1` + per-socket `STEP`/`DIR`/`ENN`/`CS`) and reading dual **AS5600** magnetic encoders (`I2C1` on `J73` `PB8`/`PB9` for X-axis, `I2C4` on `J43` BLTouch `PB6`/`PB7` for Z-axis).
+STM32H723ZET6 (`BIGTREETECH SKR Octopus Pro V1.1`, 400 MHz CPU / 200 MHz HCLK / 100 MHz APB1 & APB2 from 25 MHz HSE) firmware suite for the 2-Axis (XZ) Cartesian manipulator, driving **Trinamic TMC2240** stepper drivers (shared `SPI1` + per-socket `STEP`/`DIR`/`ENN`/`CS`) and reading dual **AS5600** magnetic encoders (`I2C4` on `J43` BLTouch `PB6`/`PB7` + `J35` 3.3V for X-axis, `I2C1` on `J73` `PB8`/`PB9` for Z-axis).
 
 This project uses a **single shared CubeMX `Core/` and `Drivers/` layer** ([MotionFirmware.ioc](MotionFirmware.ioc)) with selectable application profiles under [`Apps/`](Apps/):
 
@@ -23,8 +23,8 @@ This project uses a **single shared CubeMX `Core/` and `Drivers/` layer** ([Moti
 | **Z-Axis TMC2240** (`motor=0`, `TIM2`) | `TMC_STEP0` / `TMC_DIR0` / `TMC_ENN0` / `TMC_CS0` / `TMC_DIAG0` | `PG0` / `PG1` / `PF15` / `PD11` / `PG9` | **Driver 1 (`MOTOR1`)** socket |
 | **Rotation ($\theta$) TMC2240** (`motor=2`, provisioned) | `TMC_STEP2` / `TMC_DIR2` / `TMC_ENN2` / `TMC_CS2` / `TMC_DIAG2` | `PF11` / `PG3` / `PG5` / `PC6` / `PG10` | **Driver 2 (`MOTOR2_1`)** socket (initialized disabled; open-loop placeholder) |
 | **Shared TMC2240 SPI** | `SPI1` (Mode 3, 8-bit, 3.125 MHz) | `PA5` (SCK), `PA6` (MISO), `PA7` (MOSI) | Internal driver SPI bus |
-| **X-Axis AS5600 Encoder** | `I2C1` (400 kHz Fast Mode) | `PB8` (SCL), `PB9` (SDA) | **`J73` (`I2C`)** 4-pin header (3.3V, GND, SCL, SDA) |
-| **Z-Axis AS5600 Encoder** | `I2C4` (400 kHz Fast Mode) | `PB6` (SCL), `PB7` (SDA) | **`J43` (`BL_Touch`)** header (power AS5600 from `J73` 3.3V) |
+| **X-Axis AS5600 Encoder** | `I2C4` (400 kHz Fast Mode) | `PB6` (SCL), `PB7` (SDA) | **`J43` (`BL_Touch`)** header + **`J35` (`PWR-DET`)** 3.3V |
+| **Z-Axis AS5600 Encoder** | `I2C1` (400 kHz Fast Mode) | `PB8` (SCL), `PB9` (SDA) | **`J73` (`I2C`)** 4-pin header (3.3V, GND, SCL, SDA) |
 | **Vision / Console UART** | `USART2` (`115200 8N1`, `DMA1_Stream0` RX / `DMA1_Stream1` TX) | `PD5` (TX), `PD6` (RX) | **`J26` (`UART2`)** 2x5 Raspberry Pi header |
 | **Native USB-C CDC** (`usb_cdc` module) | `USB1_OTG_HS` (Full-Speed PHY, `HSI48+CRS`, no VBUS sense) | `PA11` (DM), `PA12` (DP) | **On-board USB-C** port (`J68` fitted for bench 5 V; removed under 24 V) |
 | **E-Stop / Button** | `B1` (`EXTI15_10_IRQn`, active-low, on-board 10k pull-up) | `PG15` | **`J34` (`STOP7`)** endstop header |

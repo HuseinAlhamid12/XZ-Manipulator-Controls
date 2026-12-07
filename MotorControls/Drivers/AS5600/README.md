@@ -5,7 +5,7 @@ A portable, allocation-free C99 driver with an STM32 HAL polling-I2C port
 `stm32f4xx_hal.h` via `__has_include`) and a CMSIS-RTOS2 synchronization
 adapter for FreeRTOS.
 
-- **Current system controller:** [`MotorControls/MotionFirmware`](../../MotionFirmware/README.md) uses `src/as5600.c` and `ports/stm32_hal/as5600_stm32_hal.c` on the **BIGTREETECH SKR Octopus Pro V1.1 (STM32H723ZET6)** with dual I2C buses (`I2C1` on `PB8`/`PB9` for X and `I2C4` on `PB6`/`PB7` for Z; see [docs/hardware/wiring.md](../../../docs/hardware/wiring.md)).
+- **Current system controller:** [`MotorControls/MotionFirmware`](../../MotionFirmware/README.md) uses `src/as5600.c` and `ports/stm32_hal/as5600_stm32_hal.c` on the **BIGTREETECH SKR Octopus Pro V1.1 (STM32H723ZET6)** with dual I2C buses (`I2C4` on `PB6`/`PB7` `J43` + `J35` 3.3 V for X and `I2C1` on `PB8`/`PB9` `J73` for Z; see [docs/hardware/wiring.md](../../../docs/hardware/wiring.md)).
 - **Standalone examples & vendor compile gate:** The bundled `examples/nucleo_f446re` code, board setup walkthrough below, and `tests/vendor_compile` target default to the standalone **NUCLEO-F446RE** (`STM32F446xx`, `I2C1` on `PB8`/`PB9`).
 
 The implementation follows a MISRA C:2012-oriented coding and verification
@@ -59,7 +59,7 @@ magnetized on-axis magnet** and check the magnet-status flags and air gap.
 Start with short wiring and 100 kHz; select pull-ups for the actual bus
 capacitance and measure rise time before increasing speed.
 
-In STM32CubeMX (for the standalone F446RE example; for SKR Octopus Pro V1.1 / STM32H723ZET6 configure `I2C1 PB8/PB9` and `I2C4 PB6/PB7` with `STM32H723xx`):
+In STM32CubeMX (for the standalone F446RE example; for SKR Octopus Pro V1.1 / STM32H723ZET6 configure `I2C4 PB6/PB7` (X) and `I2C1 PB8/PB9` (Z) with `STM32H723xx`):
 
 1. Select **NUCLEO-F446RE**, I2C1, PB8/PB9 AF4 open-drain, and **7-bit
    addressing**. Choose 100 kHz initially, or at most **400 kHz** for this

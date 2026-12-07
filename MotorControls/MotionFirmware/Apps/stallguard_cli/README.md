@@ -19,8 +19,8 @@ Full wiring schematics, pinouts, and power distribution rules:
 
 | Axis | Driver Socket | CS | STEP | DIR | ENN | Step Timer | AS5600 Bus |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
-| **0 = Z** (T8x8 Lead Screw, 400 µsteps/mm) | TMC2240 #0 (`MOTOR1`) | `PD11` | `PG0` | `PG1` | `PF15` | `TIM2` | `I2C4` (`PB6` SCL, `PB7` SDA on `J43`) |
-| **1 = X** (GT2 20T Belt, 80 µsteps/mm) | TMC2240 #1 (`MOTOR0`) | `PC4` | `PF13` | `PF12` | `PF14` | `TIM5` | `I2C1` (`PB8` SCL, `PB9` SDA on `J73`) |
+| **0 = Z** (T8x8 Lead Screw, 400 µsteps/mm) | TMC2240 #0 (`MOTOR1`) | `PD11` | `PG0` | `PG1` | `PF15` | `TIM2` | `I2C1` (`PB8` SCL, `PB9` SDA on `J73`) |
+| **1 = X** (GT2 20T Belt, 80 µsteps/mm) | TMC2240 #1 (`MOTOR0`) | `PC4` | `PF13` | `PF12` | `PF14` | `TIM5` | `I2C4` (`PB6` SCL, `PB7` SDA on `J43`, 3.3V from `J35`) |
 
 - **Shared `SPI1`** (Mode 3, 3.125 MHz): `PA5` (SCK), `PA6` (MISO), `PA7` (MOSI). `MOTOR2_1` (`CS2=PC6`, `ENN2=PG5`) is kept disabled at reset and in fault shutdown.
 - **Console / Telemetry:** Dual broadcast on `USART2` (`PD5`/`PD6` on `J26` @ `115200 8N1`) and **SEGGER RTT** (Terminal 0).

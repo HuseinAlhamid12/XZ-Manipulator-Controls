@@ -21,7 +21,7 @@ The automated quality control and sorting cell integrates three synchronized lay
    - Packet assembly with CRC16 and transmission via high-speed UART (or planned migration to the portable TinyUSB USB-C CDC module) to the motion controller.
 2. **Motion & Actuation Layer (BTT SKR Octopus Pro V1.1 / STM32H723ZET6):**
    - Physical socket mapping (see [`docs/hardware/wiring.md`](../hardware/wiring.md)): X-axis (`motor=1`, `TIM5`) on `MOTOR0`, Z-axis (`motor=0`, `TIM2`) on `MOTOR1`, and provisioned Rotation ($\theta$-axis, `motor=2`, initialized disabled) on `MOTOR2_1`.
-   - Dual AS5600 magnetic encoders (`0x36`) connected via independent `I2C1` (`PB8`/`PB9` on `J73`) and `I2C4` (`PB6`/`PB7` on `J43`, powered from `J73` `3.3V`), plus shared TMC2240 `SPI1` (`PA5`/`PA6`/`PA7`, Mode 3, 3.125 MHz) and `USART2` (`PD5`/`PD6` on `J26` at `115200 8N1`). Native USB-C CDC (`PA11`/`PA12`, `USB1_OTG_HS` via `Apps/usb_cdc/`) is bench-tested standalone and ready for profile drop-in.
+   - Dual AS5600 magnetic encoders (`0x36`) connected via independent `I2C4` (`PB6`/`PB7` on `J43`, powered from `J35` `3.3V`, for X) and `I2C1` (`PB8`/`PB9` on `J73`, for Z), plus shared TMC2240 `SPI1` (`PA5`/`PA6`/`PA7`, Mode 3, 3.125 MHz) and `USART2` (`PD5`/`PD6` on `J26` at `115200 8N1`). Native USB-C CDC (`PA11`/`PA12`, `USB1_OTG_HS` via `Apps/usb_cdc/`) is bench-tested standalone and ready for profile drop-in.
    - The existing diagnostic profile records conveyor Y, class, angle, and correction but does not actuate the vacuum gripper, orientation servo, or `PC5` `PROBE` proximity input.
 3. **Material Handling & Interlocking Layer (OMRON PLC):**
    - Conveyor belt drive control and variable frequency / speed regulation.
@@ -47,7 +47,7 @@ flowchart TD
         MotionTask -->|SPI1 PA5-7 & TIM2/TIM5 STEP-DIR| TMC[Dual TMC2240 Drivers + Theta Slot]
         MotionTask -. inactive in current profile .-> Servo[End-Effector Reorientation Servo]
         MotionTask -. inactive in current profile .-> Vac[Vacuum Solenoid Ejector]
-        EncTask -->|I2C1 X PB8-9 / I2C4 Z PB6-7| AS5600[Dual AS5600 Magnetic Encoders]
+        EncTask -->|I2C4 X PB6-7 / I2C1 Z PB8-9| AS5600[Dual AS5600 Magnetic Encoders]
     end
 
     subgraph PLC ["Material Handling Layer (OMRON PLC)"]
@@ -81,7 +81,7 @@ flowchart TD
   - **`z_bounce_emulation`:** Single-axis Z bounce responder (`Z` on `MOTOR1`) and hybrid binary/ASCII UART parser used by the emulation harness and protocol validation tests.
   - **`usb_cdc` (portable module + standalone test app):** Reusable TinyUSB `USB1_OTG_HS` CDC module (`PA11`/`PA12`, `HSI48+CRS`, `PA9` VBUS bypass, NVIC prio `5`) ready to drop into any of the profiles above via `add_usb_cdc_module()`.
 - In `motion_diagnostics`, the firmware validates 18-byte binary frames, homes Z upward then X, and executes an absolute X move followed by configured Z down/dwell/up phases only when readiness and bounds allow.
-- AS5600 samples (`I2C1` / `I2C4`) and driver evidence (`SPI1`) are collected by the foreground executor; timer-compare ISRs (`TIM2` / `TIM5`) generate the step edges.
+- AS5600 samples (`I2C4` / `I2C1`) and driver evidence (`SPI1`) are collected by the foreground executor; timer-compare ISRs (`TIM2` / `TIM5`) generate the step edges.
 - Conveyor Y, class, angle, and servo correction are echoed in diagnostic records; the current profile does not perform conveyor timing prediction, suction, bin selection, or servo control.
 - Target builds default in `CMakeLists.txt` to `MOTION_DIAG_BOUNDS_CONFIRMED=ON` (`bounds_confirmed=true`, while the host-test fallback in `motion_config.h` is `0`) with `MOTION_DIAG_SAFE_Z_01MM=0` and `MOTION_DIAG_PICK_DEPTH_01MM=0` (dry run). Firmware compilation and host tests do not qualify physical hardware.
 
@@ -120,7 +120,7 @@ The sequence below describes the target workcell workflow; it is not fully imple
 | Stage | Scope & Hardware State | Objectives & Verification Milestones |
 | :--- | :--- | :--- |
 | **Stage 1 — Core Bring-Up** *(Current)* | Steppers + TMC2240 drivers ready; J-Link OB SWD (`J72`) + USB-C CDC (`PA11`/`PA12`) verified | Validate TMC2240 `SPI1` comms, motor current/polarity, StallGuard4 sensorless homing (`stallguard_cli`), and reliable USB-C Virtual COM (`XZ-MotionControls` via `Apps/usb_cdc/`). |
-| **Stage 2 — AS5600 Closed-Loop Diagnostics** | Dual AS5600 encoders installed on X (`I2C1`) and Z (`I2C4`) | Verify magnet health (`MD`/`ML`/`MH`, `AGC` margin), confirm `encoder_sign` and `enc_ratio`, eliminate continuity gaps (`>10 ms`), and capture 3-way move evidence (`motion_diagnostics` + `tools/diag`) to measure bidirectional repeatability (`AP`/`RP`). |
+| **Stage 2 — AS5600 Closed-Loop Diagnostics** | Dual AS5600 encoders installed on X (`I2C4`) and Z (`I2C1`) | Verify magnet health (`MD`/`ML`/`MH`, `AGC` margin), confirm `encoder_sign` and `enc_ratio`, eliminate continuity gaps (`>10 ms`), and capture 3-way move evidence (`motion_diagnostics` + `tools/diag`) to measure bidirectional repeatability (`AP`/`RP`). |
 | **Stage 3 — USB-C CDC Migration & High-Rate Telemetry** | Drop [`Apps/usb_cdc/`](../../MotorControls/MotionFirmware/Apps/usb_cdc/README.md) into active motion profiles (`add_usb_cdc_module()`) | Replace physical `USART2` dependency (`115200` baud) with `12 Mbps` Full-Speed USB-C CDC so `J68`-removed 24 V runs keep full bidirectional command/telemetry, plus optional `200–500 Hz` live waveform streaming. |
 | **Stage 4 — Full Vision-to-Motion Sorting** | Vacuum solenoid, $\theta$ axis, calibrated camera homography & OMRON PLC interlock | Implement closed-loop residual step trim/recovery, qualify physical `SAFE_Z`/`PICK_DEPTH` and end-effector timing, and execute full end-to-end capacitor pick-rotate-place trials. |
 

@@ -516,7 +516,7 @@ static void try_calibrate(uint8_t ax, uint32_t now) {
       if (moved > 0.5f * fabsf((float)dp) * nominal) {
         axis_hw_log(
             "[ENC] %c: the encoder assigned to the other axis turned instead - "
-            "swap the encoder buses in app_config.c",
+            "swap the encoder buses in app_config.h",
             a->cfg.name);
       }
     }
