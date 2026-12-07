@@ -38,7 +38,7 @@ typedef struct {
     uint32_t    sim_max_lateness_us;
     bool        sim_lateness_fault;
 
-    /* Simulated encoders (bus 0 = I2C1/Z, bus 1 = I2C4/X or theta_fixture). */
+    /* Simulated encoders (bus 0 = I2C4/Z, bus 1 = I2C1/X or theta_fixture). */
     uint16_t enc_conf[2];
     uint8_t  enc_status[2];
     uint8_t  enc_agc[2];
@@ -414,7 +414,7 @@ static void test_bad_status_and_theta_no_sensor(void) {
     assert(strstr(m.tx_log, "\"reason\":\"bad_magnet_status\"") != NULL);
     assert(mc.policy[MC_AXIS_X].commissioned == false);
 
-    /* Theta in theta_fixture session with valid I2C4 sensor succeeds. */
+    /* Theta in theta_fixture session with valid I2C1 sensor succeeds. */
     m.enc_status[1] = 0x20U;
     send_cmd(&mc, "3 SET session theta_fixture");
     send_cmd(&mc, "4 RUN commission theta");

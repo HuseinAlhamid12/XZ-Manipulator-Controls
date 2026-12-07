@@ -1,6 +1,6 @@
 # AS5600 Tuner & Filter Evaluation Firmware (`MotionFirmware_AS5600Tuner`)
 
-Temporary standalone passive firmware profile for aligning mounted AS5600 magnets (X on `I2C4` `J43` + `J35` 3.3 V, Z on `I2C1` `J73`; see [`docs/hardware/wiring.md`](../../../../docs/hardware/wiring.md)), sweeping volatile on-chip `CONF` filter settings (`SF`, `HYST`, `FTH`), and capturing uniform-cadence NDJSON streams for FFT / digital-filter analysis in MATLAB (`MotorControls/matlab/scripts/analyze_as5600_noise.m`).
+Temporary standalone passive firmware profile for aligning mounted AS5600 magnets (X on `I2C1`, Z on `I2C4`), sweeping volatile on-chip `CONF` filter settings (`SF`, `HYST`, `FTH`), and capturing uniform-cadence NDJSON streams for FFT / digital-filter analysis in MATLAB (`MotorControls/matlab/scripts/analyze_as5600_noise.m`).
 
 ## Safety Invariants
 - Boots with **all TMC2240 `ENN` pins HIGH** (motors unpowered) and zero `STEP` edges.

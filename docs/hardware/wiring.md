@@ -39,28 +39,28 @@ SKR MOTOR2 ──> optional theta motor
 - Set the motor-supply selector for every used driver socket to `MAIN POWER`. Do not select the separate `MOTOR_POWER` rail for this 24 V setup unless its supply and the installed driver ratings have been checked. The board's higher-voltage option is not a reason to exceed the TMC2240 module rating.
 - Keep the 24 V return, board ground, sensor ground, and any external actuator-supply return at a common reference. Fuse and size wiring for the actual supply and load currents.
 - Do not power a driver from both board and external supplies. With the drivers seated in the SKR sockets, the board supplies the driver modules and motor outputs.
-- Power AS5600 logic from regulated 3.3 V rails (`J35` `PWR-DET` for X-axis and `J73` `I2C` for Z-axis, both fed by the on-board `AMS1117-3.3V` `U8`). Do **not** connect 5 V (such as `J43` `BL_Touch` Pin 4 `5V`) to an AS5600 module configured for 3.3 V operation.
+- Power AS5600 logic from regulated 3.3 V rails (`J73` `I2C` for X-axis and `J35` `PWR-DET` for Z-axis, both fed by the on-board `AMS1117-3.3V` `U8`). Do **not** connect 5 V (such as `J43` `BL_Touch` Pin 4 `5V`) to an AS5600 module configured for 3.3 V operation.
 
 ## 3. AS5600 encoder connections
 
-The AS5600 modules share the fixed I2C address `0x36`, so X and Z are connected to two independent hardware I2C peripherals on the STM32H723 (`I2C4` and `I2C1`). Each encoder gets its own dedicated `3.3V` and `GND` header pins with zero wire splicing (adjacent headers `J43` + `J35` for X, and `J73` for Z):
+The AS5600 modules share the fixed I2C address `0x36`, so X and Z are connected to two independent hardware I2C peripherals on the STM32H723 (`I2C1` and `I2C4`). Each encoder gets its own dedicated `3.3V` and `GND` header pins with zero wire splicing (`J73` for X, and adjacent headers `J43` + `J35` for Z):
 
 | Encoder | Signal | Board header & pin | MCU pin / rail | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| X (`AXIS_X`) | `SCL` | `J43` (`BL_Touch`, Pin 3) | `PB6` | Hardware `I2C4_SCL` (AF6, direct 3.3 V MCU pin 136; no 5 V level-shifter; uses breakout 3.3V pull-ups) |
-| X (`AXIS_X`) | `SDA` | `J43` (`BL_Touch`, Pin 1) | `PB7` | Hardware `I2C4_SDA` (AF6, direct 3.3 V MCU pin 137; no 5 V level-shifter; uses breakout 3.3V pull-ups) |
-| X (`AXIS_X`) | `VCC` / `3V3` | `J35` (`PWR-DET`, Pin 3 `3.3V`) | `3.3V` (`VCC_3V3`) | Adjacent to `J43`; leave `J35` Pin 1 (`PC0`) and **`J43` Pin 4 (`5V`) unconnected** |
-| X (`AXIS_X`) | `GND` | `J43` (Pin 2 or Pin 5) or `J35` (Pin 2) | `GND` | Common ground plane; `J43` + `J35` provide three adjacent `GND` pins |
-| Z (`AXIS_Z`) | `SCL` | `J73` (`I2C`, Pin 3) | `PB8` | Hardware `I2C1_SCL` (AF4, on-board 4.7 kΩ pull-up `R164` to 3.3V) |
-| Z (`AXIS_Z`) | `SDA` | `J73` (`I2C`, Pin 4) | `PB9` | Hardware `I2C1_SDA` (AF4, on-board 4.7 kΩ pull-up `R165` to 3.3V) |
-| Z (`AXIS_Z`) | `VCC` / `3V3` & `GND` | `J73` (`I2C`, Pin 1 & Pin 2) | `3.3V` / `GND` | Single 4-wire plug on `J73` (`3.3V`, `GND`, `SCL`, `SDA`) |
+| X (`AXIS_X`) | `SCL` | `J73` (`I2C`, Pin 3) | `PB8` | Hardware `I2C1_SCL` (AF4, on-board 4.7 kΩ pull-up `R164` to 3.3V) |
+| X (`AXIS_X`) | `SDA` | `J73` (`I2C`, Pin 4) | `PB9` | Hardware `I2C1_SDA` (AF4, on-board 4.7 kΩ pull-up `R165` to 3.3V) |
+| X (`AXIS_X`) | `VCC` / `3V3` & `GND` | `J73` (`I2C`, Pin 1 & Pin 2) | `3.3V` / `GND` | Single 4-wire plug on `J73` (`3.3V`, `GND`, `SCL`, `SDA`) |
+| Z (`AXIS_Z`) | `SCL` | `J43` (`BL_Touch`, Pin 3) | `PB6` | Hardware `I2C4_SCL` (AF6, direct 3.3 V MCU pin 136; no 5 V level-shifter; uses breakout 3.3V pull-ups) |
+| Z (`AXIS_Z`) | `SDA` | `J43` (`BL_Touch`, Pin 1) | `PB7` | Hardware `I2C4_SDA` (AF6, direct 3.3 V MCU pin 137; no 5 V level-shifter; uses breakout 3.3V pull-ups) |
+| Z (`AXIS_Z`) | `VCC` / `3V3` | `J35` (`PWR-DET`, Pin 3 `3.3V`) | `3.3V` (`VCC_3V3`) | Adjacent to `J43`; leave `J35` Pin 1 (`PC0`) and **`J43` Pin 4 (`5V`) unconnected** |
+| Z (`AXIS_Z`) | `GND` | `J43` (Pin 2 or Pin 5) or `J35` (Pin 2) | `GND` | Common ground plane; `J43` + `J35` provide three adjacent `GND` pins |
 | Both | `DIR` (IC pin 8) | Tie to breakout `GND` (or spare `GND` pin) | None (strapped LOW) | **Never leave floating** (no internal pull resistor). `GND` = CW increases `RAW ANGLE` (viewed from IC top); `3.3V` = CCW. Firmware handles per-axis sign (`enc_sign` / calibrated `enc_ratio`). |
 | Both | `OUT` (IC pin 3) | *Leave unconnected* | None | Analog / PWM output (unused in I2C mode) |
 | Both | `PGO` / `GPO` (IC pin 5) | *Leave unconnected* | None | OTP Program Option (internal pull-up; **do not tie to `GND`**) |
 
-- **Keyed-connector safety on `J43` (`BL_Touch`):** Use a 5-pin JST-XH/Dupont housing on `J43` with **Pin 4 (`VCC_5V`) left completely unpopulated** (only Pins 1 `PB7`, 2 `GND`, 3 `PB6`, and optionally Pin 5 `GND` wired), and take X's `3.3V` from **`J35` (`PWR-DET`, Pin 3)** right next to it (`Pin 3: 3.3V | Pin 2: GND | Pin 1: PC0`, Sheet 2).
+- **Keyed-connector safety on `J43` (`BL_Touch`):** Use a 5-pin JST-XH/Dupont housing on `J43` with **Pin 4 (`VCC_5V`) left completely unpopulated** (only Pins 1 `PB7`, 2 `GND`, 3 `PB6`, and optionally Pin 5 `GND` wired), and take Z's `3.3V` from **`J35` (`PWR-DET`, Pin 3)** right next to it (`3.3V | GND | PC0`, Sheet 2).
 - **3.3 V supply & `R1` check:** Provide a regulated 3.3 V supply to each module's `VCC` and `3V3` as required by that breakout's `R1` configuration. If `R1` ties `VCC` to `3V3`, power that rail with 3.3 V only; if `R1` is open, connect both module supply pins to 3.3 V for this setup. Keep the I2C pull-ups at 3.3 V. Confirm the installed breakout's `R1` and wiring against its own schematic before powering it.
-- **`DIR` strapping (`AS5600 Datasheet` Fig. 4, Fig. 35, Fig. 38):** `DIR` does not connect to an STM32 GPIO pin on the Octopus Pro. Strap `DIR` directly to `GND` right at each AS5600 breakout (e.g., short `DIR` to the breakout's `GND` pin, or run it to a spare `GND` pin on `J43`/`J35` for X or `J26` for Z) so the input cannot float and randomly invert angle direction. Tying `DIR` to `GND` selects clockwise-increasing angle (recommended default); tying it to `3.3V` (`VDD`) selects counterclockwise-increasing angle.
+- **`DIR` strapping (`AS5600 Datasheet` Fig. 4, Fig. 35, Fig. 38):** `DIR` does not connect to an STM32 GPIO pin on the Octopus Pro. Strap `DIR` directly to `GND` right at each AS5600 breakout (e.g., short `DIR` to the breakout's `GND` pin, or run it to a spare `GND` pin on `J43`/`J35` for Z or `J26` for X) so the input cannot float and randomly invert angle direction. Tying `DIR` to `GND` selects clockwise-increasing angle (recommended default); tying it to `3.3V` (`VDD`) selects counterclockwise-increasing angle.
 
 ## 4. Endstops, E-Stop button, and status LED
 

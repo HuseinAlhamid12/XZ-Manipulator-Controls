@@ -11,8 +11,8 @@ Datasheet limitations are tracked in
 
 | Wire axis | Motor | Driver socket | CS / STEP / DIR / ENN | Timer | Encoder |
 |---|---|---|---|---|---|
-| 0 = X, positive away from home | 1 | `MOTOR0` | `PC4` / `PF13` / `PF12` / `PF14` | `TIM5` | `I2C4` `PB6`/`PB7` (`J43`, 3.3V from `J35`) |
-| 1 = Z, positive downward | 0 | `MOTOR1` | `PD11` / `PG0` / `PG1` / `PF15` | `TIM2` | `I2C1` `PB8`/`PB9` (`J73`) |
+| 0 = X, positive away from home | 1 | `MOTOR0` | `PC4` / `PF13` / `PF12` / `PF14` | `TIM5` | `I2C1` `PB8`/`PB9` (`J73`) |
+| 1 = Z, positive downward | 0 | `MOTOR1` | `PD11` / `PG0` / `PG1` / `PF15` | `TIM2` | `I2C4` `PB6`/`PB7` (`J43`, 3.3V from `J73`) |
 
 - **SPI1** is shared, mode 3, 3.125 MHz, on `PA5` (SCK), `PA6` (MISO), `PA7` (MOSI). `MOTOR2_1` (`CS2=PC6`, `ENN2=PG5`) is initialized disabled at boot and during fault shutdown. Encoder buses run at 400 kHz, both at 7-bit address `0x36`. Follow the physical harness specified in [`wiring.md`](../../../../docs/hardware/wiring.md); verify direction, encoder and MSCNT signs separately. There is no automatic detection or swapping of buses.
 - **USART2 is binary only:** `115200 8N1` on `PD5` (TX) / `PD6` (RX) via header `J26`, circular RX `DMA1_Stream0`, whole-frame TX `DMA1_Stream1`. COM numbers are host-dependent. Human messages and `printf` go only to nonblocking SEGGER RTT terminal 0. No ASCII tokenizer, RTT input merging, `readline`, or UART text banner is supported.
