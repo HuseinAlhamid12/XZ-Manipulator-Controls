@@ -143,8 +143,14 @@ static void timer_start(stepgen_t *s, float v) {
 }
 
 void stepgen_irq_handler(uint8_t ax) {
-  stepgen_t *s = &g_sg[ax];
-  TIM_TypeDef *t = s->hw.tim;
+  stepgen_t *s;
+  TIM_TypeDef *t;
+
+  if ((ax >= STEPGEN_MAX_AXES) || !g_sg[ax].ready) {
+    return;
+  }
+  s = &g_sg[ax];
+  t = s->hw.tim;
   bool more = false;
   bool dir_changed = false;
   float v = 0.0f;

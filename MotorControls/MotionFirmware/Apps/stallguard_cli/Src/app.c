@@ -103,12 +103,29 @@ static bool g_warned[TMC_AXIS_MAX];
 static bool g_enc_was_ok[APP_AXIS_COUNT];
 static bool g_temp_warned[APP_AXIS_COUNT];
 
-/* Rotation (Theta / MOTOR2_1) state */
+/* Rotation (Theta / MOTOR2_1) non-blocking state machine (TIM23 stepgen) */
+typedef enum {
+  ROT_ST_IDLE = 0,
+  ROT_ST_ENERGIZE,
+  ROT_ST_MOVING,
+  ROT_ST_SETTLE
+} rot_state_t;
+
+static rot_state_t g_rot_state;
 static int32_t g_rot_pos_steps;
 static bool g_rot_enabled;
-static uint32_t g_rot_step_level;
 static uint16_t g_rot_last_mscnt;
 static uint32_t g_rot_moves;
+static uint32_t g_rot_t_state;
+static uint32_t g_rot_t0_ms;
+static float g_rot_target_deg;
+static float g_rot_actual_target_deg;
+static float g_rot_quant_err_deg;
+static int32_t g_rot_target_steps;
+static int32_t g_rot_delta_steps;
+static float g_rot_vmax;
+static float g_rot_accel;
+static uint16_t g_rot_mscnt_start;
 
 static bool g_btn_raw;
 static bool g_btn_stable;
@@ -208,9 +225,11 @@ static void print_rot_status(void) {
   } else {
     (void)snprintf(drv, sizeof(drv), "driver off");
   }
+  g_rot_pos_steps = stepgen_position(ROT_DRIVER_ID);
   console_printf(
       "  R %-14s ang  %8.3f deg (%+ld ustep)  MSCNT %4u  %s  mv %lu\r\n",
-      g_rot_enabled ? "HOLD" : "IDLE",
+      (g_rot_state != ROT_ST_IDLE) ? "MOVING"
+                                   : (g_rot_enabled ? "HOLD" : "IDLE"),
       (double)((float)g_rot_pos_steps * ROT_DEG_PER_USTEP),
       (long)g_rot_pos_steps, (unsigned)g_rot_last_mscnt, drv,
       (unsigned long)g_rot_moves);
@@ -243,15 +262,10 @@ static void dwt_ensure_started(void) {
   if ((CoreDebug->DEMCR & CoreDebug_DEMCR_TRCENA_Msk) == 0U) {
     CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
   }
+  DWT->LAR = 0xC5ACCE55U; /* Unlock Cortex-M7 DWT for standalone run */
   if ((DWT->CTRL & DWT_CTRL_CYCCNTENA_Msk) == 0U) {
     DWT->CYCCNT = 0U;
     DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
-  }
-}
-
-static void dwt_delay_cycles(uint32_t cycles) {
-  const uint32_t start = DWT->CYCCNT;
-  while ((uint32_t)(DWT->CYCCNT - start) < cycles) {
   }
 }
 
@@ -272,100 +286,33 @@ static void rot_build_cfg(axis_cfg_t *out) {
   out->tmc.stealth_max_mm_s = ROT_STEALTH_MAX_DEG_S;
 }
 
-static bool rot_move_to_deg(float target_deg, float speed_deg_s,
-                            float accel_deg_s2) {
+static void rot_abort(void) {
+  stepgen_halt(ROT_DRIVER_ID);
+  g_rot_pos_steps = stepgen_position(ROT_DRIVER_ID);
+  g_rot_state = ROT_ST_IDLE;
+}
+
+static void rot_stop(void) {
+  if (g_rot_state == ROT_ST_MOVING) {
+    stepgen_stop(ROT_DRIVER_ID);
+  } else {
+    rot_abort();
+  }
+}
+
+static void rot_finish_move(uint32_t now) {
   const tmc_axis_info_t *ti = tmc_axis_info(ROT_DRIVER_ID);
-  const int32_t target_steps =
-      round_float_to_i32(target_deg * ROT_USTEPS_PER_DEG);
-  const int32_t start_steps = g_rot_pos_steps;
-  const int32_t delta_steps = target_steps - start_steps;
-  const float actual_target_deg = (float)target_steps * ROT_DEG_PER_USTEP;
-  const float quant_err_deg = actual_target_deg - target_deg;
-  const float vmax = ((speed_deg_s > 1.0f) ? speed_deg_s : ROT_DEFAULT_DEG_S) *
-                     ROT_USTEPS_PER_DEG;
-  const float accel =
-      ((accel_deg_s2 > 10.0f) ? accel_deg_s2 : ROT_DEFAULT_ACCEL_DEG) *
-      ROT_USTEPS_PER_DEG;
-  const float vmin = ROT_VMIN_DEG_S * ROT_USTEPS_PER_DEG;
-  const float cpu_hz = (float)SystemCoreClock;
-  step_core_t core;
-  float v = 0.0f;
-  uint16_t mscnt_start = 0U;
   uint16_t mscnt_end = 0U;
   uint16_t sg4_end = 0U;
   bool stall_flag = false;
-  uint32_t t0_ms;
   uint32_t dt_ms;
   int32_t d_mscnt_obs;
   int32_t d_mscnt_exp;
   int32_t phase_err_mscnt;
   float phase_err_deg;
 
-  if ((ti == NULL) || !ti->configured) {
-    LOG("[ROT] MOTOR2_1 driver not configured");
-    return false;
-  }
-
-  dwt_ensure_started();
-  if (!g_rot_enabled) {
-    rot_driver_enable(true);
-    HAL_Delay(20U);
-  }
-  (void)tmc_axis_poll_health(ROT_DRIVER_ID);
-  if (tmc_axis_read_mscnt(ROT_DRIVER_ID, &mscnt_start) != AXIS_HW_OK) {
-    LOG("[ROT] failed to read initial MSCNT on MOTOR2_1");
-    return false;
-  }
-  g_rot_last_mscnt = mscnt_start;
-
-  t0_ms = HAL_GetTick();
-  if (delta_steps != 0) {
-    step_core_init(&core, vmax, accel, vmin);
-    core.pos = start_steps;
-    if (step_core_cmd_move(&core, target_steps, vmax, accel, &v)) {
-      uint32_t next_cyc;
-      TMC_DIR2_GPIO_Port->BSRR = (core.step_dir > 0)
-                                     ? (uint32_t)TMC_DIR2_Pin
-                                     : ((uint32_t)TMC_DIR2_Pin << 16U);
-      dwt_delay_cycles(400U); /* > 1 us DIR setup */
-      next_cyc = DWT->CYCCNT;
-      /* Pure glitch-free DWT step loop: zero SPI calls during motion. */
-      while (core.running) {
-        bool more = false;
-        bool dir_changed = false;
-        uint32_t wait_cyc = (v > 1.0f) ? (uint32_t)(cpu_hz / v) : 400000U;
-        if (wait_cyc < 2000U) {
-          wait_cyc = 2000U;
-        }
-        next_cyc += wait_cyc;
-        while ((int32_t)(DWT->CYCCNT - next_cyc) < 0) {
-        }
-        if (step_core_expire(&core, &more, &v, &dir_changed)) {
-          g_rot_step_level ^= 1U;
-          TMC_STEP2_GPIO_Port->BSRR = (g_rot_step_level != 0U)
-                                          ? (uint32_t)TMC_STEP2_Pin
-                                          : ((uint32_t)TMC_STEP2_Pin << 16U);
-        }
-        if (dir_changed) {
-          dwt_delay_cycles(200U);
-          TMC_DIR2_GPIO_Port->BSRR = (core.step_dir > 0)
-                                         ? (uint32_t)TMC_DIR2_Pin
-                                         : ((uint32_t)TMC_DIR2_Pin << 16U);
-          next_cyc = DWT->CYCCNT;
-        }
-        if (!more) {
-          break;
-        }
-      }
-    }
-    g_rot_pos_steps = core.pos;
-    g_rot_moves++;
-    /* Allow MicroPlyer (1/16 -> 1/256 step interpolator) to complete all 16
-     * sub-microsteps of the final step interval (~7.5 ms at vmin = 15 deg/s)
-     * before latching the terminal 10-bit MSCNT register. */
-    HAL_Delay(20U);
-  }
-  dt_ms = HAL_GetTick() - t0_ms;
+  g_rot_pos_steps = stepgen_position(ROT_DRIVER_ID);
+  dt_ms = now - g_rot_t0_ms;
 
   (void)tmc_axis_read_mscnt(ROT_DRIVER_ID, &mscnt_end);
   (void)tmc_axis_read_sg(ROT_DRIVER_ID, &sg4_end, &stall_flag);
@@ -373,11 +320,12 @@ static bool rot_move_to_deg(float target_deg, float speed_deg_s,
   (void)tmc_axis_poll_adc(ROT_DRIVER_ID);
   g_rot_last_mscnt = mscnt_end;
 
-  d_mscnt_obs = (int32_t)((mscnt_end - mscnt_start) & 0x3FFU);
+  d_mscnt_obs = (int32_t)((mscnt_end - g_rot_mscnt_start) & 0x3FFU);
   {
     const bool inv = axis_ctrl_cfg(APP_AXIS_X)->tmc.invert_dir;
     const int32_t sign = inv ? 1 : -1;
-    d_mscnt_exp = (int32_t)(((uint32_t)(sign * delta_steps * 16)) & 0x3FFU);
+    d_mscnt_exp =
+        (int32_t)(((uint32_t)(sign * g_rot_delta_steps * 16)) & 0x3FFU);
   }
   phase_err_mscnt = (int32_t)((d_mscnt_obs - d_mscnt_exp) & 0x3FFU);
   if (phase_err_mscnt > 512) {
@@ -388,11 +336,94 @@ static bool rot_move_to_deg(float target_deg, float speed_deg_s,
   LOG("[ROT] cmd %+.3f deg -> actual %+.3f deg (quant %+.4f deg) | usteps %+ld "
       "(pos %+ld) | MSCNT %u->%u (obs %ld, exp %ld, err %+ld = %+.4f deg) | "
       "SG4 %u CS %u %lu ms",
-      (double)target_deg, (double)actual_target_deg, (double)quant_err_deg,
-      (long)delta_steps, (long)g_rot_pos_steps, (unsigned)mscnt_start,
-      (unsigned)mscnt_end, (long)d_mscnt_obs, (long)d_mscnt_exp,
-      (long)phase_err_mscnt, (double)phase_err_deg, (unsigned)sg4_end,
-      (unsigned)ti->cs_actual, (unsigned long)dt_ms);
+      (double)g_rot_target_deg, (double)g_rot_actual_target_deg,
+      (double)g_rot_quant_err_deg, (long)g_rot_delta_steps,
+      (long)g_rot_pos_steps, (unsigned)g_rot_mscnt_start, (unsigned)mscnt_end,
+      (long)d_mscnt_obs, (long)d_mscnt_exp, (long)phase_err_mscnt,
+      (double)phase_err_deg, (unsigned)sg4_end,
+      (unsigned)((ti != NULL) ? ti->cs_actual : 0U), (unsigned long)dt_ms);
+  g_rot_state = ROT_ST_IDLE;
+}
+
+static void rot_start_stepgen(uint32_t now) {
+  (void)tmc_axis_poll_health(ROT_DRIVER_ID);
+  if (tmc_axis_read_mscnt(ROT_DRIVER_ID, &g_rot_mscnt_start) != AXIS_HW_OK) {
+    LOG("[ROT] failed to read initial MSCNT on MOTOR2_1");
+    g_rot_state = ROT_ST_IDLE;
+    return;
+  }
+  g_rot_last_mscnt = g_rot_mscnt_start;
+  g_rot_t0_ms = now;
+  if (g_rot_delta_steps != 0) {
+    stepgen_move_to(ROT_DRIVER_ID, g_rot_target_steps, g_rot_vmax, g_rot_accel);
+    g_rot_state = ROT_ST_MOVING;
+  } else {
+    rot_finish_move(now);
+  }
+}
+
+static void rot_step(uint32_t now) {
+  switch (g_rot_state) {
+  case ROT_ST_IDLE:
+    return;
+  case ROT_ST_ENERGIZE:
+    if ((now - g_rot_t_state) >= 20U) {
+      rot_start_stepgen(now);
+    }
+    return;
+  case ROT_ST_MOVING:
+    g_rot_pos_steps = stepgen_position(ROT_DRIVER_ID);
+    if (!stepgen_busy(ROT_DRIVER_ID)) {
+      g_rot_moves++;
+      g_rot_t_state = now;
+      /* Non-blocking 20 ms MicroPlyer settle (1/16 -> 1/256 interpolator)
+       * before latching terminal 10-bit MSCNT. */
+      g_rot_state = ROT_ST_SETTLE;
+    }
+    return;
+  case ROT_ST_SETTLE:
+    if ((now - g_rot_t_state) >= 20U) {
+      rot_finish_move(now);
+    }
+    return;
+  }
+}
+
+static bool rot_move_to_deg(float target_deg, float speed_deg_s,
+                            float accel_deg_s2) {
+  const tmc_axis_info_t *ti = tmc_axis_info(ROT_DRIVER_ID);
+  const uint32_t now = HAL_GetTick();
+  const int32_t target_steps =
+      round_float_to_i32(target_deg * ROT_USTEPS_PER_DEG);
+
+  if ((ti == NULL) || !ti->configured) {
+    LOG("[ROT] MOTOR2_1 driver not configured");
+    return false;
+  }
+  if (g_rot_state != ROT_ST_IDLE) {
+    LOG("[ROT] busy");
+    return false;
+  }
+
+  g_rot_pos_steps = stepgen_position(ROT_DRIVER_ID);
+  g_rot_target_deg = target_deg;
+  g_rot_target_steps = target_steps;
+  g_rot_delta_steps = target_steps - g_rot_pos_steps;
+  g_rot_actual_target_deg = (float)target_steps * ROT_DEG_PER_USTEP;
+  g_rot_quant_err_deg = g_rot_actual_target_deg - target_deg;
+  g_rot_vmax = ((speed_deg_s > 1.0f) ? speed_deg_s : ROT_DEFAULT_DEG_S) *
+               ROT_USTEPS_PER_DEG;
+  g_rot_accel =
+      ((accel_deg_s2 > 10.0f) ? accel_deg_s2 : ROT_DEFAULT_ACCEL_DEG) *
+      ROT_USTEPS_PER_DEG;
+
+  if (!g_rot_enabled) {
+    rot_driver_enable(true);
+    g_rot_t_state = now;
+    g_rot_state = ROT_ST_ENERGIZE;
+    return true;
+  }
+  rot_start_stepgen(now);
   return true;
 }
 
@@ -455,6 +486,7 @@ static void action_stop(void) {
     axis_ctrl_stop(ax);
     homed = homed || axis_ctrl_status(ax)->homed;
   }
+  rot_stop();
   if ((g_sys != SYS_FAULT) && (g_sys != SYS_WAIT_DRIVERS)) {
     set_sys(homed ? SYS_PAUSED : SYS_IDLE);
   }
@@ -497,6 +529,7 @@ static void action_off(void) {
     g_home_pending[ax] = false;
     axis_ctrl_disable(ax);
   }
+  rot_abort();
   rot_driver_enable(false);
   LOG("[SYS] drivers disabled (ENN high) - axes must be re-homed");
   if ((g_sys != SYS_FAULT) && (g_sys != SYS_WAIT_DRIVERS)) {
@@ -660,12 +693,15 @@ static void cmd_rot(int argc, char *argv[]) {
     return;
   }
   if (strcmp(argv[1], "zero") == 0) {
+    rot_abort();
+    (void)stepgen_set_position(ROT_DRIVER_ID, 0);
     g_rot_pos_steps = 0;
     (void)tmc_axis_read_mscnt(ROT_DRIVER_ID, &g_rot_last_mscnt);
     LOG("[ROT] origin zeroed at MSCNT %u", (unsigned)g_rot_last_mscnt);
     return;
   }
   if (strcmp(argv[1], "off") == 0) {
+    rot_abort();
     rot_driver_enable(false);
     LOG("[ROT] MOTOR2_1 disabled (ENN2 high)");
     return;
@@ -1333,8 +1369,9 @@ static void rtt_telemetry_emit(void) {
     }
     zt_c10 = (int)tz->temp_c10;
   }
+  g_rot_pos_steps = stepgen_position(ROT_DRIVER_ID);
   if ((tr != NULL) && tr->configured) {
-    if ((g_rtt_frames_ok & 3U) == 0U) {
+    if ((g_rot_state != ROT_ST_IDLE) || ((g_rtt_frames_ok & 3U) == 0U)) {
       (void)tmc_axis_read_sg(ROT_DRIVER_ID, &sg_tmp, &stall_tmp);
     }
     rsg = (unsigned)tr->sg4;
@@ -1887,6 +1924,10 @@ void app_init(void) {
       {TIM5, TIM5_IRQn, TMC_STEP1_GPIO_Port, TMC_STEP1_Pin, TMC_DIR1_GPIO_Port,
        TMC_DIR1_Pin},
   };
+  static const stepgen_hw_t rot_hw = {
+      TIM23, TIM23_IRQn, TMC_STEP2_GPIO_Port, TMC_STEP2_Pin, TMC_DIR2_GPIO_Port,
+      TMC_DIR2_Pin,
+  };
   I2C_HandleTypeDef *const enc_buses[APP_AXIS_COUNT] = {&APP_AXIS0_ENCODER_I2C,
                                                         &APP_AXIS1_ENCODER_I2C};
   uint8_t ax;
@@ -1896,14 +1937,18 @@ void app_init(void) {
     axis_hw_driver_enable(ax, false);
   }
   rot_driver_enable(false);
-  g_rot_step_level =
-      ((TMC_STEP2_GPIO_Port->ODR & TMC_STEP2_Pin) != 0U) ? 1U : 0U;
   dwt_ensure_started();
   cmd_linebuf_init(&g_line);
   for (ax = 0U; ax < APP_AXIS_COUNT; ax++) {
     stepgen_init(ax, &step_hw[ax]);
     axis_ctrl_init(ax, &g_app_axis_cfg[ax]);
   }
+  /* Enable 32-bit TIM23 for non-blocking Rotation Theta (MOTOR2_1) stepgen. */
+  __HAL_RCC_TIM23_CLK_ENABLE();
+  HAL_NVIC_SetPriority(TIM23_IRQn, 0, 0);
+  HAL_NVIC_EnableIRQ(TIM23_IRQn);
+  stepgen_init(ROT_DRIVER_ID, &rot_hw);
+  stepgen_set_vmin(ROT_DRIVER_ID, ROT_VMIN_DEG_S * ROT_USTEPS_PER_DEG);
   encoder_init(APP_AXIS_COUNT, enc_buses);
   console_init(&huart2);
   (void)SEGGER_RTT_ConfigUpBuffer(RTT_CH1_INDEX, "Telemetry", g_rtt_ch1_buf,
@@ -1970,6 +2015,7 @@ void app_run(void) {
   for (ax = 0U; ax < APP_AXIS_COUNT; ax++) {
     axis_ctrl_step(ax);
   }
+  rot_step(now);
   sync_driver_state();
   if ((now - g_t_enc_diag) >= 125U) {
     g_t_enc_diag = now;

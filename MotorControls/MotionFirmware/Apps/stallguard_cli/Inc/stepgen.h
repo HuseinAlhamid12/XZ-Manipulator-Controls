@@ -2,7 +2,7 @@
  * @file    stepgen.h
  * @brief   Timer-interrupt STEP/DIR pulse generation for the TMC2240 drivers.
  *
- * One 32-bit timer per axis (TIM2, TIM5) runs at the timer clock with the
+ * One 32-bit timer per axis (TIM2, TIM5, TIM23) runs at the timer clock with the
  * auto-reload preload disabled; every update interrupt emits one microstep and
  * programs the next interval from the trapezoidal planner (motion_profile.c).
  * The TMC2240 is configured with CHOPCONF.dedge = 1, so every STEP *edge* is a
@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define STEPGEN_MAX_AXES 2U
+#define STEPGEN_MAX_AXES 3U
 
 typedef struct {
     TIM_TypeDef  *tim;

@@ -320,4 +320,9 @@ void I2C4_ER_IRQHandler(void)
 {
   HAL_I2C_ER_IRQHandler(&hi2c4);
 }
+
+void TIM23_IRQHandler(void)
+{
+  fw_app_tim_irq(2U);
+}
 /* USER CODE END 1 */
