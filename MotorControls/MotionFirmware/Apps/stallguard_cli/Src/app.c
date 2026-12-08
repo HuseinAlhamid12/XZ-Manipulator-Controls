@@ -25,6 +25,7 @@
 #include "main.h"
 #include "motion_profile.h"
 #include "stepgen.h"
+#include "SEGGER_RTT.h"
 #include "tmc_axis.h"
 
 #include <stdio.h>
@@ -78,6 +79,16 @@ static uint32_t g_last_tick;
 static uint32_t g_t_enc;
 static uint32_t g_t_enc_diag;
 static uint32_t g_t_probe;
+
+/* High-speed 500 Hz RTT Channel 1 telemetry stream (decoupled from UART). */
+#define RTT_CH1_INDEX 1U
+#define RTT_CH1_BUF_SIZE 16384U
+static char g_rtt_ch1_buf[RTT_CH1_BUF_SIZE];
+static bool g_rtt_stream_en;
+static uint32_t g_rtt_last_cyc;
+static uint64_t g_rtt_elapsed_us;
+static uint32_t g_rtt_frames_ok;
+static uint32_t g_rtt_frames_drop;
 static uint32_t g_t_health;
 static uint32_t g_t_adc;
 static uint32_t g_t_status;
@@ -1264,6 +1275,87 @@ static void cmd_lut_clear(int argc, char *argv[]) {
   }
 }
 
+static int32_t rtt_scale_centi(float v) {
+  const float scaled = v * 100.0f;
+  return (int32_t)((scaled >= 0.0f) ? (scaled + 0.5f) : (scaled - 0.5f));
+}
+
+static void rtt_telemetry_emit(void) {
+  const encoder_info_t *ex = encoder_info(APP_AXIS_X);
+  const encoder_info_t *ez = encoder_info(APP_AXIS_Z);
+  const uint32_t cyc = DWT->CYCCNT;
+  const uint32_t ticks_per_us =
+      (SystemCoreClock >= 1000000U) ? (SystemCoreClock / 1000000U) : 400U;
+  char line[192];
+  int len;
+  uint32_t t_ms;
+  uint32_t t_frac;
+  int32_t xv_c;
+  int32_t zv_c;
+  uint32_t xv_abs;
+  uint32_t zv_abs;
+
+  if (!g_rtt_stream_en || (ex == NULL) || (ez == NULL)) {
+    return;
+  }
+  g_rtt_elapsed_us += (uint64_t)((uint32_t)(cyc - g_rtt_last_cyc) / ticks_per_us);
+  g_rtt_last_cyc = cyc;
+
+  t_ms = (uint32_t)(g_rtt_elapsed_us / 1000ULL);
+  t_frac = (uint32_t)((g_rtt_elapsed_us % 1000ULL) / 10ULL);
+  xv_c = rtt_scale_centi(ex->vel_dps);
+  zv_c = rtt_scale_centi(ez->vel_dps);
+  xv_abs = (xv_c < 0) ? (uint32_t)(-xv_c) : (uint32_t)xv_c;
+  zv_abs = (zv_c < 0) ? (uint32_t)(-zv_c) : (uint32_t)zv_c;
+
+  len = snprintf(
+      line, sizeof(line),
+      "t:%lu.%02lu,xr:%u,xu:%u,xc:%ld,xv:%s%lu.%02lu,xp:%ld,"
+      "zr:%u,zu:%u,zc:%ld,zv:%s%lu.%02lu,zp:%ld\n",
+      (unsigned long)t_ms, (unsigned long)t_frac, (unsigned)ex->raw,
+      (unsigned)ex->raw_uncal, (long)ex->counts, (xv_c < 0) ? "-" : "",
+      (unsigned long)(xv_abs / 100U), (unsigned long)(xv_abs % 100U),
+      (long)ex->pos_snapshot, (unsigned)ez->raw, (unsigned)ez->raw_uncal,
+      (long)ez->counts, (zv_c < 0) ? "-" : "", (unsigned long)(zv_abs / 100U),
+      (unsigned long)(zv_abs % 100U), (long)ez->pos_snapshot);
+  if ((len > 0) && ((size_t)len < sizeof(line))) {
+    if (SEGGER_RTT_Write(RTT_CH1_INDEX, line, (unsigned)len) == (unsigned)len) {
+      g_rtt_frames_ok++;
+    } else {
+      g_rtt_frames_drop++;
+    }
+  }
+}
+
+static void cmd_rtt(int argc, char *argv[]) {
+  if (argc < 2) {
+    console_printf("[RTT] ch1=%s rate=500Hz sent=%lu drop=%lu\r\n",
+                   g_rtt_stream_en ? "ON" : "OFF",
+                   (unsigned long)g_rtt_frames_ok,
+                   (unsigned long)g_rtt_frames_drop);
+    return;
+  }
+  if (strcmp(argv[1], "1") == 0 || strcmp(argv[1], "on") == 0) {
+    g_rtt_elapsed_us = 0ULL;
+    g_rtt_last_cyc = DWT->CYCCNT;
+    g_rtt_frames_ok = 0U;
+    g_rtt_frames_drop = 0U;
+    (void)SEGGER_RTT_ConfigUpBuffer(RTT_CH1_INDEX, "Telemetry", g_rtt_ch1_buf,
+                                    sizeof(g_rtt_ch1_buf),
+                                    SEGGER_RTT_MODE_NO_BLOCK_SKIP);
+    g_rtt_stream_en = true;
+    console_printf("[RTT] ch1=ON rate=500Hz buf=%u\r\n",
+                   (unsigned)sizeof(g_rtt_ch1_buf));
+  } else if (strcmp(argv[1], "0") == 0 || strcmp(argv[1], "off") == 0) {
+    g_rtt_stream_en = false;
+    console_printf("[RTT] ch1=OFF sent=%lu drop=%lu\r\n",
+                   (unsigned long)g_rtt_frames_ok,
+                   (unsigned long)g_rtt_frames_drop);
+  } else {
+    console_printf("usage: rtt [0|1]\r\n");
+  }
+}
+
 static const cmd_t k_cmds[] = {
     {"help", "", "this list", cmd_help},
     {"status", "", "state of all axes", cmd_status},
@@ -1292,6 +1384,8 @@ static const cmd_t k_cmds[] = {
      cmd_lut_status},
     {"lut_clear", "<axis|all>", "erase axis AS5600 LUT from Flash and RAM",
      cmd_lut_clear},
+    {"rtt", "[0|1]", "500 Hz RTT Channel 1 high-speed telemetry stream",
+     cmd_rtt},
 };
 
 static void cmd_help(int argc, char *argv[]) {
@@ -1751,6 +1845,9 @@ void app_init(void) {
   }
   encoder_init(APP_AXIS_COUNT, enc_buses);
   console_init(&huart2);
+  (void)SEGGER_RTT_ConfigUpBuffer(RTT_CH1_INDEX, "Telemetry", g_rtt_ch1_buf,
+                                  sizeof(g_rtt_ch1_buf),
+                                  SEGGER_RTT_MODE_NO_BLOCK_SKIP);
   banner();
 
   if (!tmc_axis_bus_init(spi_cfgs, TMC_AXIS_MAX)) {
@@ -1798,6 +1895,7 @@ void app_run(void) {
   if ((now - g_t_enc) >= APP_ENCODER_PERIOD_MS) {
     g_t_enc = now;
     encoder_poll();
+    rtt_telemetry_emit();
   }
   for (ax = 0U; ax < APP_AXIS_COUNT; ax++) {
     axis_ctrl_step(ax);

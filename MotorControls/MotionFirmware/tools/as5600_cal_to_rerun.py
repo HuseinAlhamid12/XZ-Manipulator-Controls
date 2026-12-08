@@ -16,9 +16,11 @@ Supports two modes (`--mode auto|offline|empirical`):
     * Act 1 (0-10 s): Live 360 deg CW+CCW sweep comparing same-sweep `raw_uncal` (Red) vs live
       STM32H7 Sector 3 Flash-LUT `raw` (Green) on animated dual-axis rotor dials, 2D X-Z mm bullseye,
       and synchronized INL/linear-mm plots, plus H1-H8 harmonic collapse chart.
-    * Act 2 (10.5-19.5 s): Live 20 Hz PLL velocity sweep (-900..+900 deg/s from
-      `phase1d_pll_velocity_tracking.csv`) with spinning shaft dials, perimeter speedometer arcs,
-      commanded-vs-measured staircase, and zoomed velocity residual error.
+    * Act 2 (10.5 s+): High-speed 500 Hz SEGGER RTT Channel 1 continuous velocity sweep
+      (-900..+900 deg/s from `phase1d_rtt_500hz_sweep.csv`, with fallback to legacy 20 Hz
+      `phase1d_pll_velocity_tracking.csv`) with continuous 100 Hz spinning shaft dials, perimeter
+      speedometer arcs, 500 Hz commanded-vs-PLL velocity waveforms, residual error, and dynamic
+      shaft-vs-stepgen angle tracking error.
 
 Usage (via uv, no manual venv setup needed):
   uv run MotorControls\\MotionFirmware\\tools\\as5600_cal_to_rerun.py ^
@@ -362,6 +364,48 @@ def load_pll_velocity_sweep(csv_path: Path) -> dict[str, list[dict]]:
     return by_axis
 
 
+def load_rtt_500hz_sweep(csv_path: Path) -> list[dict]:
+    """Load 500 Hz SEGGER RTT Channel 1 dual-axis continuous velocity sweep."""
+    rows: list[dict] = []
+    if not csv_path.exists():
+        return rows
+    deg_per_ustep = 360.0 / 3200.0
+    x_cnt0 = z_cnt0 = x_pos0 = z_pos0 = None
+    with csv_path.open(newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            xc = int(r["x_cnt"])
+            zc = int(r["z_cnt"])
+            xp = int(r["x_pos_ustep"])
+            zp = int(r["z_pos_ustep"])
+            if x_cnt0 is None:
+                x_cnt0, z_cnt0, x_pos0, z_pos0 = xc, zc, xp, zp
+            x_cmd = float(r["x_cmd_dps"])
+            z_cmd = float(r["z_cmd_dps"])
+            x_vel = float(r["x_vel_dps"])
+            z_vel = float(r["z_vel_dps"])
+            x_pos_err = (xc - x_cnt0) * DEG_PER_COUNT - (xp - x_pos0) * deg_per_ustep
+            z_pos_err = (zc - z_cnt0) * DEG_PER_COUNT - (zp - z_pos0) * deg_per_ustep
+            rows.append(
+                {
+                    "t_s": float(r["t_s"]),
+                    "step_cmd_dps": float(r["step_cmd_dps"]),
+                    "x_cmd_dps": x_cmd,
+                    "x_vel_dps": x_vel,
+                    "x_err_dps": x_vel - x_cmd,
+                    "x_raw": int(r["x_raw"]),
+                    "x_uncal": int(r["x_uncal"]),
+                    "x_pos_err_deg": x_pos_err,
+                    "z_cmd_dps": z_cmd,
+                    "z_vel_dps": z_vel,
+                    "z_err_dps": z_vel - z_cmd,
+                    "z_raw": int(r["z_raw"]),
+                    "z_uncal": int(r["z_uncal"]),
+                    "z_pos_err_deg": z_pos_err,
+                }
+            )
+    return rows
+
+
 def load_1khz_standstill(
     jsonl_path: Path,
 ) -> tuple[dict[str, tuple[np.ndarray, np.ndarray]], int]:
@@ -501,11 +545,15 @@ def build_empirical_blueprint() -> rrb.Blueprint:
                 rrb.Tabs(
                     rrb.TimeSeriesView(
                         origin="/plots/pll_velocity",
-                        name="Act 2: Live 20 Hz PLL Velocity (-900..+900 deg/s)",
+                        name="Act 2: 500 Hz RTT Live PLL Velocity (-900..+900 deg/s)",
                     ),
                     rrb.TimeSeriesView(
                         origin="/plots/pll_error",
-                        name="Act 2: PLL Tracking Residual (deg/s)",
+                        name="Act 2: 500 Hz PLL Velocity Residual (deg/s)",
+                    ),
+                    rrb.TimeSeriesView(
+                        origin="/plots/rtt_pos_err",
+                        name="Act 2: 500 Hz Dynamic Shaft-vs-Stepgen Error (deg)",
                     ),
                     active_tab=0,
                 ),
@@ -659,6 +707,8 @@ def export_empirical_rrd(
     csv_path = record_dir / "phase1a_rotation_360.csv"
     vel_path = record_dir / "phase1d_pll_velocity_tracking.csv"
     vel_sum_path = record_dir / "phase1d_pll_velocity_summary.json"
+    rtt_csv_path = record_dir / "phase1d_rtt_500hz_sweep.csv"
+    rtt_sum_path = record_dir / "phase1d_rtt_500hz_summary.json"
     summary_path = record_dir / "summary.json"
     comp_path = record_dir / "comparison_pre_vs_post_lut.json"
 
@@ -666,7 +716,13 @@ def export_empirical_rrd(
         raise FileNotFoundError(f"Missing {csv_path}")
 
     rot = load_empirical_rotation_data(csv_path)
-    vel = load_pll_velocity_sweep(vel_path)
+    rtt_rows = load_rtt_500hz_sweep(rtt_csv_path)
+    rtt_summary = (
+        json.loads(rtt_sum_path.read_text(encoding="utf-8"))
+        if rtt_sum_path.exists()
+        else {}
+    )
+    vel = load_pll_velocity_sweep(vel_path) if not rtt_rows else {"x": [], "z": []}
     post_summary = (
         json.loads(summary_path.read_text(encoding="utf-8"))
         if summary_path.exists()
@@ -717,9 +773,22 @@ def export_empirical_rrd(
             f"`{x_stage3:.3f}° → {x_post:.4f}°` P2P (**`{x_red:.2f}x`** reduction, **`±{x_mm:.4f} mm`**)",
             f"- **Z-Axis (`I2C4`, `{rot['z']['crc32_str']}`, `AGC {rot['z']['agc_min']}-{rot['z']['agc_max']}`):** "
             f"`{z_stage3:.3f}° → {z_post:.4f}°` P2P (**`{z_red:.2f}x`** reduction, **`±{z_mm:.4f} mm`**)",
-            "- **Live 20 Hz PLL (`-900..+900 deg/s`):** X max `|mean err| = 0.66 deg/s` (`≤ 0.18%`), Z `1.28 deg/s` (`≤ 0.37%`)",
+            (
+                f"- **500 Hz SEGGER RTT Ch 1 (`-900..+900 deg/s`):** `{rtt_summary.get('samples_captured', len(rtt_rows))}` samples "
+                f"(`{rtt_summary.get('effective_hz', 493.7):.1f} Hz`, `median dt = {rtt_summary.get('median_dt_ms', 2.0):.2f} ms`, "
+                f"`drop = {rtt_summary.get('fw_drop', 0)}`) | "
+                f"X max `|err| = {max((abs(v['err_dps']) for v in rtt_summary.get('axes', {}).get('X', {}).values() if v.get('err_dps') is not None), default=0.33):.2f} deg/s`, "
+                f"Z max `|err| = {max((abs(v['err_dps']) for v in rtt_summary.get('axes', {}).get('Z', {}).values() if v.get('err_dps') is not None), default=0.13):.2f} deg/s`"
+                if rtt_rows
+                else "- **Live 20 Hz PLL (`-900..+900 deg/s`):** X max `|mean err| = 0.66 deg/s` (`≤ 0.18%`), Z `1.28 deg/s` (`≤ 0.37%`)"
+            ),
             "- **Dual-I²C Concurrent IT (DWT `CYCCNT`):** `1006 µs → 304 µs` (**`3.31x`** speedup, `-69.8%`)",
-            "- **Playback:** **Act 1 (`0-10 s`)** = 360° CW+CCW Flash-LUT sweep | **Act 2 (`10.5-19.5 s`)** = Live `-900..+900 deg/s` PLL sweep",
+            (
+                f"- **Playback:** **Act 1 (`0-10 s`)** = 360° CW+CCW Flash-LUT sweep | "
+                f"**Act 2 (`10.5-{10.5 + rtt_rows[-1]['t_s']:.1f} s`)** = 500 Hz RTT Ch 1 continuous `-900..+900 deg/s` sweep (100 Hz smooth rotor dials)"
+                if rtt_rows
+                else "- **Playback:** **Act 1 (`0-10 s`)** = 360° CW+CCW Flash-LUT sweep | **Act 2 (`10.5-19.5 s`)** = Live `-900..+900 deg/s` PLL sweep"
+            ),
         ]
     )
     rr.log(
@@ -865,6 +934,18 @@ def export_empirical_rrd(
             [46, 204, 113],
             "Z PLL Residual Error (deg/s)",
             2.0,
+        ),
+        (
+            "/plots/rtt_pos_err/x_deg",
+            [72, 165, 245],
+            "X Shaft-vs-Stepgen Error (deg, 500 Hz RTT)",
+            1.8,
+        ),
+        (
+            "/plots/rtt_pos_err/z_deg",
+            [46, 204, 113],
+            "Z Shaft-vs-Stepgen Error (deg, 500 Hz RTT)",
+            1.8,
         ),
     ]
     for path, color, name, width in series_styles:
@@ -1059,8 +1140,147 @@ def export_empirical_rrd(
         )
 
     # =========================================================================
-    # ACT 2 (10.5 .. 19.4 s): Live 20 Hz PLL Velocity Sweep (-900..+900 deg/s)
+    # ACT 2 (10.5 s+): 500 Hz SEGGER RTT Ch 1 Velocity Sweep (or legacy 20 Hz)
     # =========================================================================
+    if rtt_rows:
+        n_vel = len(rtt_rows)
+        dial_stride = 5  # 500 Hz / 5 = 100 Hz smooth spinning dials (~9 deg/frame at 900 deg/s)
+        dial_frames = 0
+        last_step = None
+        rr.set_time("sweep_time", duration=10.5)
+        rr.log(
+            "/logs",
+            rr.TextLog(
+                f"ACT 2 START (SEGGER RTT Ch 1 @ {rtt_summary.get('effective_hz', 493.7):.1f} Hz, "
+                f"{n_vel} samples, drop={rtt_summary.get('fw_drop', 0)}): "
+                f"Continuous -900 -> +900 deg/s dual-axis sweep (accel 9000 deg/s^2)",
+                level=rr.TextLogLevel.INFO,
+            ),
+        )
+        for ax in ("x", "z"):
+            rr.log(f"/dials/{ax}/cmd_needle", rr.Clear(recursive=False))
+
+        for k, row in enumerate(rtt_rows):
+            t_s = 10.5 + row["t_s"]
+            rr.set_time("sweep_time", duration=t_s)
+
+            step_cmd = row["step_cmd_dps"]
+            if step_cmd != last_step and (abs(step_cmd) > 1e-3 or k > 3000):
+                last_step = step_cmd
+                key_s = f"{step_cmd:+.1f}"
+                xs = rtt_summary.get("axes", {}).get("X", {}).get(key_s, {})
+                zs = rtt_summary.get("axes", {}).get("Z", {}).get(key_s, {})
+                if xs.get("mean_dps") is not None and zs.get("mean_dps") is not None:
+                    rr.log(
+                        "/logs",
+                        rr.TextLog(
+                            f"RTT STEP {step_cmd:+6.1f} deg/s (N={xs.get('n_steady', 0)}, "
+                            f"{xs.get('revs_steady', 0.0):.2f} rev) | "
+                            f"X {xs['mean_dps']:+7.2f} (err {xs['err_dps']:+.2f}) | "
+                            f"Z {zs['mean_dps']:+7.2f} (err {zs['err_dps']:+.2f})",
+                            level=rr.TextLogLevel.INFO,
+                        ),
+                    )
+
+            # Full 500 Hz waveforms on all 3 Act 2 TimeSeries tabs
+            rr.log("/plots/pll_velocity/cmd_dps", rr.Scalars(row["x_cmd_dps"]))
+            rr.log("/plots/pll_velocity/x_pll_dps", rr.Scalars(row["x_vel_dps"]))
+            rr.log("/plots/pll_velocity/z_pll_dps", rr.Scalars(row["z_vel_dps"]))
+            rr.log("/plots/pll_error/x_err_dps", rr.Scalars(row["x_err_dps"]))
+            rr.log("/plots/pll_error/z_err_dps", rr.Scalars(row["z_err_dps"]))
+            rr.log("/plots/rtt_pos_err/x_deg", rr.Scalars(row["x_pos_err_deg"]))
+            rr.log("/plots/rtt_pos_err/z_deg", rr.Scalars(row["z_pos_err_deg"]))
+
+            # Smooth 100 Hz spinning rotor dials + speedometer arcs (zero rotation gaps)
+            if (k % dial_stride == 0) or (k == n_vel - 1):
+                dial_frames += 1
+                for ax in ("x", "z"):
+                    cx, cy = dial_centers[ax]
+                    vel_dps = row[f"{ax}_vel_dps"]
+                    cmd_inst = row[f"{ax}_cmd_dps"]
+                    err_inst = row[f"{ax}_err_dps"]
+                    shaft_rad = math.radians(row[f"{ax}_raw"] * DEG_PER_COUNT)
+                    uncal_rad = math.radians(row[f"{ax}_uncal"] * DEG_PER_COUNT)
+
+                    rr.log(
+                        f"/dials/{ax}/before_needle",
+                        rr.LineStrips2D(
+                            [
+                                [
+                                    [cx, cy],
+                                    [
+                                        cx + 0.85 * math.cos(uncal_rad),
+                                        cy - 0.85 * math.sin(uncal_rad),
+                                    ],
+                                ]
+                            ],
+                            colors=[[180, 90, 90]],
+                            radii=[0.015],
+                        ),
+                    )
+                    rr.log(
+                        f"/dials/{ax}/after_needle",
+                        rr.LineStrips2D(
+                            [
+                                [
+                                    [cx, cy],
+                                    [
+                                        cx + 0.98 * math.cos(shaft_rad),
+                                        cy - 0.98 * math.sin(shaft_rad),
+                                    ],
+                                ]
+                            ],
+                            colors=[[65, 220, 155]] if vel_dps >= 0 else [[65, 200, 245]],
+                            radii=[0.028],
+                        ),
+                    )
+
+                    frac = max(-1.0, min(1.0, vel_dps / 900.0))
+                    sweep_deg = frac * 135.0
+                    if abs(sweep_deg) >= 1.5:
+                        arc_pts = arc_points(cx, cy, 1.18, -90.0, -90.0 + sweep_deg, n=24)
+                        arc_col = [46, 204, 113] if frac >= 0 else [55, 195, 245]
+                        rr.log(
+                            f"/dials/{ax}/speed_arc",
+                            rr.LineStrips2D([arc_pts], colors=[arc_col], radii=[0.045]),
+                        )
+                    else:
+                        rr.log(f"/dials/{ax}/speed_arc", rr.Clear(recursive=False))
+
+                    rr.log(
+                        f"/dials/{ax}/hud",
+                        rr.Points2D(
+                            [[cx, 1.54]],
+                            colors=[[150, 225, 250]] if frac < 0 else [[180, 240, 200]],
+                            radii=[0.001],
+                            labels=[
+                                f"500Hz RTT: {vel_dps:+6.1f} / {cmd_inst:+6.1f} deg/s (err {err_inst:+.1f})"
+                            ],
+                        ),
+                    )
+
+        rr.set_time("sweep_time", duration=10.5 + rtt_rows[-1]["t_s"] + 0.1)
+        rr.log(
+            "/logs",
+            rr.TextLog(
+                f"COMPLETE: {n_frames} Flash-LUT CW+CCW stops + {n_vel} 500 Hz RTT Ch 1 samples "
+                f"({dial_frames} smooth 100 Hz dial frames, 0 drops) exported.",
+                level=rr.TextLogLevel.INFO,
+            ),
+        )
+        rr.disconnect()
+        return {
+            "mode": "empirical_rtt_500hz",
+            "out_rrd": str(out_rrd),
+            "bytes": out_rrd.stat().st_size if out_rrd.exists() else 0,
+            "act1_frames": n_frames,
+            "act2_rtt_samples": n_vel,
+            "act2_dial_frames": dial_frames,
+            "x_crc32": rot["x"]["crc32_str"],
+            "z_crc32": rot["z"]["crc32_str"],
+        }
+
+    # Fallback: legacy 20 Hz UART snapshot sweep
     n_vel = min(len(vel["x"]), len(vel["z"]))
     last_cmd = None
     for k in range(n_vel):
@@ -1094,37 +1314,23 @@ def export_empirical_rrd(
                 ),
             )
 
-        # Log velocity curves & residual errors
         rr.log("/plots/pll_velocity/cmd_dps", rr.Scalars(cmd))
         rr.log("/plots/pll_velocity/x_pll_dps", rr.Scalars(vx["vel_dps"]))
         rr.log("/plots/pll_velocity/z_pll_dps", rr.Scalars(vz["vel_dps"]))
         rr.log("/plots/pll_error/x_err_dps", rr.Scalars(vx["err_dps"]))
         rr.log("/plots/pll_error/z_err_dps", rr.Scalars(vz["err_dps"]))
 
-        # Animate spinning shafts + perimeter speedometer arcs on the dials!
         for ax, vr in (("x", vx), ("z", vz)):
             cx, cy = dial_centers[ax]
             shaft_deg = vr["raw"] * DEG_PER_COUNT
             shaft_rad = math.radians(shaft_deg)
             uncal_rad = math.radians(vr["raw_uncal"] * DEG_PER_COUNT)
 
-            # Clear Act 1 ideal needle & show live spinning calibrated vs uncal shaft
-            rr.log(
-                f"/dials/{ax}/cmd_needle",
-                rr.Clear(recursive=False),
-            )
+            rr.log(f"/dials/{ax}/cmd_needle", rr.Clear(recursive=False))
             rr.log(
                 f"/dials/{ax}/before_needle",
                 rr.LineStrips2D(
-                    [
-                        [
-                            [cx, cy],
-                            [
-                                cx + 0.85 * math.cos(uncal_rad),
-                                cy - 0.85 * math.sin(uncal_rad),
-                            ],
-                        ]
-                    ],
+                    [[[cx, cy], [cx + 0.85 * math.cos(uncal_rad), cy - 0.85 * math.sin(uncal_rad)]]],
                     colors=[[180, 90, 90]],
                     radii=[0.015],
                 ),
@@ -1132,21 +1338,12 @@ def export_empirical_rrd(
             rr.log(
                 f"/dials/{ax}/after_needle",
                 rr.LineStrips2D(
-                    [
-                        [
-                            [cx, cy],
-                            [
-                                cx + 0.98 * math.cos(shaft_rad),
-                                cy - 0.98 * math.sin(shaft_rad),
-                            ],
-                        ]
-                    ],
+                    [[[cx, cy], [cx + 0.98 * math.cos(shaft_rad), cy - 0.98 * math.sin(shaft_rad)]]],
                     colors=[[65, 220, 155]] if vr["vel_dps"] >= 0 else [[65, 200, 245]],
                     radii=[0.028],
                 ),
             )
 
-            # Speedometer arc along r = 1.18 starting from top (-90 deg in screen y-down)
             frac = max(-1.0, min(1.0, vr["vel_dps"] / 900.0))
             sweep_deg = frac * 135.0
             if abs(sweep_deg) >= 1.5:

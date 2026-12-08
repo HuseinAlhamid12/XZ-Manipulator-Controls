@@ -119,11 +119,24 @@ Measured on the same board (`I2C1` + `I2C4` at `100 kHz`, `Timing = 0x10C0ECFF`,
 
 ---
 
+## 5B. High-Speed 500 Hz SEGGER RTT Channel 1 Verification (`phase1d_rtt_500hz_sweep.csv`)
+
+Following the telemetry transport split policy (`AGENTS.md` Directive #4 & [`test_methodology.md`](../../test_methodology.md)), the full `−900..+900 deg/s` (`±2.5 rev/s`, `9000 deg/s²` matched rotational acceleration) simultaneous dual-axis sweep was re-captured over dedicated **SEGGER RTT Channel 1** (`16 KB` `SEGGER_RTT_MODE_NO_BLOCK_SKIP` buffer at `_SEGGER_RTT = 0x24000024`, decoupled from 115,200-baud UART / RTT Channel 0) using `rtt-bridge jlink --channel 1` and [`capture_rtt_500hz_sweep.py`](../../../../MotorControls/MotionFirmware/tools/capture_rtt_500hz_sweep.py).
+
+- **Capture Integrity:** **`11,286 / 11,286` frames delivered (`0` firmware drops, `0` text lines)** over `22.858 s` (**`493.7 Hz` effective**, **`median dt = 2.000 ms`** — `25×` faster than legacy ~20 Hz UART polling, capturing `200 samples/rev` at `900 deg/s` = `1.80°/sample` with zero rotation gaps).
+- **Steady-State 20 Hz PLL Accuracy (`N ≈ 814` samples/step across `0.82–4.11` continuous revolutions):**
+  - **Z-Axis (`I2C4`, `0x9ED869BB`):** Max `|mean err| = 0.133 deg/s` (**`≤ 0.074%`**); at `+900 deg/s`, mean `+900.025 deg/s` (`+0.003%`), dynamic shaft-vs-stepgen angle tracking **`0.117°` std** (`0.66°` P2P across `4.11` continuous revs).
+  - **X-Axis (`I2C1`, `0x52123795`):** Max `|mean err| = 0.328 deg/s` (**`≤ 0.181%`**); at `+900 deg/s`, mean `+900.202 deg/s` (`+0.022%`). Dynamic shaft-vs-stepgen error (`0.333°` std, `1.34°` P2P) clearly resolved a `1×/rev` (`2.5 Hz`) harmonic from minor PCB/magnet re-seating (`AGC 38 -> 40`) after re-soldering the X-axis I²C header — proving 500 Hz RTT resolves sub-degree mechanical harmonics while spinning at 150 RPM (re-run `cal_lut x` once permanently bolted into the assembled frame).
+
+![500 Hz SEGGER RTT Channel 1 Dynamic Verification](fig6_rtt_500hz_dynamic_sweep.png)
+
+---
+
 ## 6. Interactive 2-Act Rerun Dashboard (`as5600_post_lut_empirical_20261208.rrd`)
 
 An interactive 2-act Rerun 0.39 dashboard with a custom `rerun.blueprint` layout:
 - **Act 1 (`0–10 s`):** Live 360° CW+CCW sweep on animated dual-axis **Rotor Dials** (`15×` angular exaggeration: Red same-sweep `raw_uncal` orbit vs. Green live Flash-LUT orbit), **2D X–Z Linear Carriage Bullseye (`mm`)** (`0.02 / 0.05 / 0.10 mm` rings), **Harmonics `H1–H8` Collapse** tab, and synchronized INL/mm plots.
-- **Act 2 (`10.5–19.5 s`):** Live 20 Hz PLL velocity sweep (`−900..+900 deg/s`) driving live spinning shaft needles + perimeter speedometer arcs alongside the commanded-vs-measured staircase and zoomed residual-error tab.
+- **Act 2 (`10.5–33.4 s`):** True **500 Hz SEGGER RTT Channel 1** continuous velocity sweep (`11,286` samples, `0` drops, `−900..+900 deg/s`) driving **smooth 100 Hz continuous spinning shaft dials (`2,258` frames, zero missing rotation)** + perimeter speedometer arcs alongside full 500 Hz velocity waveforms, velocity residual error, and dynamic shaft-vs-stepgen angle error tabs.
 
 ```powershell
 # Regenerate directly from this record + Stage 3 baseline:
@@ -153,5 +166,8 @@ uv run --with rerun-sdk==0.39.0 rerun docs\testing\records\as5600_post_lut_verif
 | `fig1_rotation_360_profile.png` | Full Phase 1A 360° post-LUT INL, AGC, MAG, and harmonic profile |
 | `fig3_filter_and_emi_tradeoffs.png` | Phase 1C static angle residual, CORDIC `MAG` stability & 24 V hold EMI summary |
 | `fig4_multispeed_repeatability.png` | Phase 1B 17-cycle multi-speed repeatability chart |
-| `fig5_post_lut_pll_velocity.png` | Phase 1D `−900..+900 deg/s` live 20 Hz PLL velocity tracking & residual error chart |
-| `as5600_post_lut_empirical_20261208.rrd` | Interactive 2-act Rerun 0.39 dashboard (`104` chunks, `3,825` rows, embedded blueprint) |
+| `fig5_post_lut_pll_velocity.png` | Legacy Phase 1D `−900..+900 deg/s` 20 Hz UART PLL velocity tracking chart |
+| `phase1d_rtt_500hz_sweep.csv` | **500 Hz SEGGER RTT Ch 1** continuous dual-axis sweep (`11,286` samples, `0` drops, `−900..+900 deg/s`) |
+| `phase1d_rtt_500hz_summary.json` | 500 Hz RTT Ch 1 capture integrity & per-setpoint PLL + dynamic tracking metrics |
+| `fig6_rtt_500hz_dynamic_sweep.png` | 4-panel 500 Hz RTT Ch 1 dynamic sweep, +900 deg/s ramp/sawtooth, PLL bias, and shaft-vs-stepgen error |
+| `as5600_post_lut_empirical_20261208.rrd` | Interactive 2-act Rerun 0.39 dashboard (Act 1 360° Flash-LUT + Act 2 `11,286`-sample 500 Hz RTT Ch 1 sweep) |

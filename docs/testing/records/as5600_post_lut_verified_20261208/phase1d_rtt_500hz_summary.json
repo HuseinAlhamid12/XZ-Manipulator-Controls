@@ -1,0 +1,239 @@
+{
+  "transport": "SEGGER RTT Channel 1 (rtt-bridge jlink, 16 KB NO_BLOCK_SKIP)",
+  "rtt_address": "0x24000024",
+  "samples_captured": 11286,
+  "stale_trimmed": 0,
+  "duration_s": 22.858,
+  "effective_hz": 493.7,
+  "median_dt_ms": 2.0,
+  "max_dt_ms": 8.36,
+  "fw_sent": 11286,
+  "fw_drop": 0,
+  "axis_sign_vs_stepgen": {
+    "X": 1.0,
+    "Z": 1.0
+  },
+  "accel_deg_s2": 9000.0,
+  "axes": {
+    "X": {
+      "-900.0": {
+        "n_steady": 814,
+        "cmd_dps": -900.0,
+        "nominal_cmd_dps": -900.0,
+        "mean_dps": -899.83,
+        "err_dps": 0.17,
+        "err_pct": 0.019,
+        "std_dps": 9.119,
+        "revs_steady": 4.104,
+        "pos_err_std_deg": 0.3596,
+        "pos_err_p2p_deg": 1.4273
+      },
+      "-540.0": {
+        "n_steady": 810,
+        "cmd_dps": -540.0,
+        "nominal_cmd_dps": -540.0,
+        "mean_dps": -539.786,
+        "err_dps": 0.214,
+        "err_pct": 0.04,
+        "std_dps": 5.863,
+        "revs_steady": 2.459,
+        "pos_err_std_deg": 0.3609,
+        "pos_err_p2p_deg": 1.4238
+      },
+      "-360.0": {
+        "n_steady": 816,
+        "cmd_dps": -360.0,
+        "nominal_cmd_dps": -360.0,
+        "mean_dps": -359.971,
+        "err_dps": 0.029,
+        "err_pct": 0.008,
+        "std_dps": 4.029,
+        "revs_steady": 1.652,
+        "pos_err_std_deg": 0.3547,
+        "pos_err_p2p_deg": 1.3395
+      },
+      "-180.0": {
+        "n_steady": 810,
+        "cmd_dps": -180.0,
+        "nominal_cmd_dps": -180.0,
+        "mean_dps": -179.674,
+        "err_dps": 0.326,
+        "err_pct": 0.181,
+        "std_dps": 2.665,
+        "revs_steady": 0.815,
+        "pos_err_std_deg": 0.3622,
+        "pos_err_p2p_deg": 1.3816
+      },
+      "+0.0": {
+        "n_steady": 438,
+        "cmd_dps": 0.0,
+        "nominal_cmd_dps": 0.0,
+        "mean_dps": 0.0,
+        "err_dps": 0.0,
+        "err_pct": 0.0,
+        "std_dps": 0.0,
+        "revs_steady": 0.0,
+        "pos_err_std_deg": 0.0,
+        "pos_err_p2p_deg": 0.0
+      },
+      "+180.0": {
+        "n_steady": 814,
+        "cmd_dps": 180.0,
+        "nominal_cmd_dps": 180.0,
+        "mean_dps": 179.844,
+        "err_dps": -0.156,
+        "err_pct": -0.087,
+        "std_dps": 2.8,
+        "revs_steady": 0.823,
+        "pos_err_std_deg": 0.3089,
+        "pos_err_p2p_deg": 1.2129
+      },
+      "+360.0": {
+        "n_steady": 817,
+        "cmd_dps": 360.0,
+        "nominal_cmd_dps": 360.0,
+        "mean_dps": 360.077,
+        "err_dps": 0.077,
+        "err_pct": 0.021,
+        "std_dps": 3.753,
+        "revs_steady": 1.653,
+        "pos_err_std_deg": 0.3361,
+        "pos_err_p2p_deg": 1.3113
+      },
+      "+540.0": {
+        "n_steady": 815,
+        "cmd_dps": 540.0,
+        "nominal_cmd_dps": 540.0,
+        "mean_dps": 540.328,
+        "err_dps": 0.328,
+        "err_pct": 0.061,
+        "std_dps": 5.452,
+        "revs_steady": 2.471,
+        "pos_err_std_deg": 0.3351,
+        "pos_err_p2p_deg": 1.4344
+      },
+      "+900.0": {
+        "n_steady": 812,
+        "cmd_dps": 900.0,
+        "nominal_cmd_dps": 900.0,
+        "mean_dps": 900.202,
+        "err_dps": 0.202,
+        "err_pct": 0.022,
+        "std_dps": 8.363,
+        "revs_steady": 4.111,
+        "pos_err_std_deg": 0.3372,
+        "pos_err_p2p_deg": 1.3395
+      }
+    },
+    "Z": {
+      "-900.0": {
+        "n_steady": 815,
+        "cmd_dps": -900.0,
+        "nominal_cmd_dps": -900.0,
+        "mean_dps": -900.019,
+        "err_dps": -0.019,
+        "err_pct": -0.002,
+        "std_dps": 2.344,
+        "revs_steady": 4.11,
+        "pos_err_std_deg": 0.0987,
+        "pos_err_p2p_deg": 0.6012
+      },
+      "-540.0": {
+        "n_steady": 811,
+        "cmd_dps": -540.0,
+        "nominal_cmd_dps": -540.0,
+        "mean_dps": -539.995,
+        "err_dps": 0.005,
+        "err_pct": 0.001,
+        "std_dps": 2.11,
+        "revs_steady": 2.464,
+        "pos_err_std_deg": 0.0889,
+        "pos_err_p2p_deg": 0.5625
+      },
+      "-360.0": {
+        "n_steady": 817,
+        "cmd_dps": -360.0,
+        "nominal_cmd_dps": -360.0,
+        "mean_dps": -360.049,
+        "err_dps": -0.049,
+        "err_pct": -0.014,
+        "std_dps": 1.924,
+        "revs_steady": 1.654,
+        "pos_err_std_deg": 0.0941,
+        "pos_err_p2p_deg": 0.4887
+      },
+      "-180.0": {
+        "n_steady": 811,
+        "cmd_dps": -180.0,
+        "nominal_cmd_dps": -180.0,
+        "mean_dps": -180.067,
+        "err_dps": -0.067,
+        "err_pct": -0.037,
+        "std_dps": 2.077,
+        "revs_steady": 0.82,
+        "pos_err_std_deg": 0.0806,
+        "pos_err_p2p_deg": 0.4957
+      },
+      "+0.0": {
+        "n_steady": 438,
+        "cmd_dps": 0.0,
+        "nominal_cmd_dps": 0.0,
+        "mean_dps": 0.0,
+        "err_dps": 0.0,
+        "err_pct": 0.0,
+        "std_dps": 0.0,
+        "revs_steady": 0.0,
+        "pos_err_std_deg": 0.0,
+        "pos_err_p2p_deg": 0.0
+      },
+      "+180.0": {
+        "n_steady": 814,
+        "cmd_dps": 180.0,
+        "nominal_cmd_dps": 180.0,
+        "mean_dps": 180.133,
+        "err_dps": 0.133,
+        "err_pct": 0.074,
+        "std_dps": 2.01,
+        "revs_steady": 0.824,
+        "pos_err_std_deg": 0.1053,
+        "pos_err_p2p_deg": 0.5344
+      },
+      "+360.0": {
+        "n_steady": 818,
+        "cmd_dps": 360.0,
+        "nominal_cmd_dps": 360.0,
+        "mean_dps": 360.123,
+        "err_dps": 0.123,
+        "err_pct": 0.034,
+        "std_dps": 1.982,
+        "revs_steady": 1.655,
+        "pos_err_std_deg": 0.1089,
+        "pos_err_p2p_deg": 0.5344
+      },
+      "+540.0": {
+        "n_steady": 817,
+        "cmd_dps": 540.0,
+        "nominal_cmd_dps": 540.0,
+        "mean_dps": 540.078,
+        "err_dps": 0.078,
+        "err_pct": 0.015,
+        "std_dps": 2.329,
+        "revs_steady": 2.475,
+        "pos_err_std_deg": 0.117,
+        "pos_err_p2p_deg": 0.6223
+      },
+      "+900.0": {
+        "n_steady": 813,
+        "cmd_dps": 900.0,
+        "nominal_cmd_dps": 900.0,
+        "mean_dps": 900.025,
+        "err_dps": 0.025,
+        "err_pct": 0.003,
+        "std_dps": 3.212,
+        "revs_steady": 4.115,
+        "pos_err_std_deg": 0.1172,
+        "pos_err_p2p_deg": 0.6609
+      }
+    }
+  }
+}
