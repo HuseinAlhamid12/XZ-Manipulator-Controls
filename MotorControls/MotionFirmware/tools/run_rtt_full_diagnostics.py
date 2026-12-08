@@ -828,6 +828,11 @@ def main() -> int:
         type=Path,
         default=Path("docs/testing/records/rtt_full_diagnostics_20261208"),
     )
+    ap.add_argument(
+        "--no-rrd",
+        action="store_true",
+        help="Skip automatic Rerun (.rrd) replay generation",
+    )
     args = ap.parse_args()
     out_dir: Path = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1072,6 +1077,14 @@ def main() -> int:
         p4_rows,
         p4_sum,
     )
+    if not args.no_rrd:
+        rrd_script = Path(__file__).resolve().parent / "rtt_diagnostics_to_rerun.py"
+        if rrd_script.exists():
+            print("\n[RERUN] Exporting interactive .rrd replay...", flush=True)
+            subprocess.run(
+                ["uv", "run", str(rrd_script), "--record-dir", str(out_dir)],
+                check=True,
+            )
     print("\n=== FULL-MACHINE RTT DIAGNOSTICS SUMMARY ===")
     print(json.dumps(summary, indent=2))
     return 0

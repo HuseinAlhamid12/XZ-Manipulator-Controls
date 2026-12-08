@@ -191,9 +191,10 @@ def build_scorecard_md(summary: dict) -> str:
             (
                 f"| **2. 360 deg CW+CCW** | {p2['timing']['effective_hz']:.1f} Hz | "
                 f"{p2['timing']['samples']:,} ({p2['timing']['fw_drop']}) | "
+                f"X LUT `{p2['axes']['X']['CW']['cal_err_rms_deg']:.3f} deg` "
+                f"({p2['axes']['X']['lut_rms_reduction_pct']:+.1f}%); "
                 f"Z LUT `{p2['axes']['Z']['CW']['cal_err_rms_deg']:.3f} deg` "
-                f"(**+{p2['axes']['Z']['lut_rms_reduction_pct']:.1f}%**); "
-                f"**X LUT stale** (`{p2['axes']['X']['CW']['cal_err_rms_deg']:.3f} deg`, run `cal_lut x`) |"
+                f"({p2['axes']['Z']['lut_rms_reduction_pct']:+.1f}%) |"
             ),
             (
                 f"| **3. -900..+900 Sweep** | {p3['timing']['effective_hz']:.2f} Hz | "
@@ -264,9 +265,9 @@ def log_series_styles() -> None:
         ("/plots/sg4/z_sg4", [251, 146, 60], "Z TMC2240 SG4", 1.5),
         ("/plots/sg4/r_sg4", [74, 222, 128], "R TMC2240 SG4", 1.5),
         ("/plots/inl/x_uncal_deg", [148, 163, 184], "X Uncal INL (deg)", 1.1),
-        ("/plots/inl/x_lut_deg", [244, 63, 94], "X Flash-LUT INL (stale, deg)", 1.8),
+        ("/plots/inl/x_lut_deg", [56, 189, 248], "X Flash-LUT INL (deg)", 1.8),
         ("/plots/inl/z_uncal_deg", [253, 186, 116], "Z Uncal INL (deg)", 1.1),
-        ("/plots/inl/z_lut_deg", [34, 197, 94], "Z Flash-LUT INL (aligned, deg)", 1.8),
+        ("/plots/inl/z_lut_deg", [34, 197, 94], "Z Flash-LUT INL (deg)", 1.8),
         ("/plots/standstill/x_jitter_deg", [56, 189, 248], "X Jitter (deg)", 1.2),
         ("/plots/standstill/z_jitter_deg", [251, 146, 60], "Z Jitter (deg)", 1.2),
         ("/plots/magnetic/x_mag", [56, 189, 248], "X AS5600 MAG", 1.3),
@@ -462,7 +463,7 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> dict:
                     "/logs",
                     rr.TextLog(
                         f"Phase 2 {tag_name}: Z LUT RMS {np.sqrt(np.mean(zc_err**2)):.3f} deg | "
-                        f"X LUT RMS {np.sqrt(np.mean(xc_err**2)):.3f} deg (stale, needs cal_lut x)"
+                        f"X LUT RMS {np.sqrt(np.mean(xc_err**2)):.3f} deg"
                     ),
                 )
 
