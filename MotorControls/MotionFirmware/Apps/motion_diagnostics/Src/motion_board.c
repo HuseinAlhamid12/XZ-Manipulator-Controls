@@ -144,7 +144,8 @@ static bool health_read(void *context, uint8_t axis, uint8_t *status,
     return false;
   }
   as5600_diagnostics_t sample;
-  if (as5600_read_diagnostics(&sensors[axis], &sample, 2U) != AS5600_OK) {
+  /* 3 sequential I2C reads at 100 kHz take ~1.23 ms; 5 ms avoids 1 ms SysTick quantization timeouts. */
+  if (as5600_read_diagnostics(&sensors[axis], &sample, 5U) != AS5600_OK) {
     return false;
   }
   *status = sample.status;
@@ -543,9 +544,10 @@ void motion_board_init(void) {
   motion_executor_init(&executor, &motion_default_config, &steps, &encoders,
                        &drivers, &uart);
   executor.safe_inputs = safe_inputs;
+  /* 5 ms avoids intermittent 1 ms SysTick quantization timeouts during SPI setup. */
   const TMC2240_SPIConfig_t motor_cfg[2] = {
-      {&hspi1, TMC_CS0_GPIO_Port, TMC_CS0_Pin, 1U},
-      {&hspi1, TMC_CS1_GPIO_Port, TMC_CS1_Pin, 1U}};
+      {&hspi1, TMC_CS0_GPIO_Port, TMC_CS0_Pin, 5U},
+      {&hspi1, TMC_CS1_GPIO_Port, TMC_CS1_Pin, 5U}};
   const bool bus_ok = tmc2240_hal_init(motor_cfg, 2U) == TMC2240_OK;
   HAL_Delay(10U);
   I2C_HandleTypeDef *const buses[2] = {&hi2c1, &hi2c4};
@@ -612,7 +614,13 @@ void motion_board_poll(void) {
     const bool z_due =
         !encoders.axis[AXIS_Z].seeded ||
         (poll_now - encoders.axis[AXIS_Z].last_poll_us) >= 2000U;
-    if (x_due || z_due) {
+    const bool x_health_due =
+        !encoders.axis[AXIS_X].health_seen ||
+        (poll_now - encoders.axis[AXIS_X].last_health_us) >= 20000U;
+    const bool z_health_due =
+        !encoders.axis[AXIS_Z].health_seen ||
+        (poll_now - encoders.axis[AXIS_Z].last_health_us) >= 20000U;
+    if (x_due || z_due || x_health_due || z_health_due) {
       uint16_t x_raw = 0U;
       uint16_t z_raw = 0U;
       if (as5600_stm32_hal_read_raw_dual_concurrent(

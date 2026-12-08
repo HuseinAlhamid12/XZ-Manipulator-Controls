@@ -1073,53 +1073,95 @@ static void cmd_cal_lut(int argc, char *argv[]) {
     console_printf("[CAL_LUT] WARN %c: magnet status 0x%02X (AGC=%u) out of optimal band\r\n",
                    axis_name(ax), (unsigned)ei->status, (unsigned)ei->agc);
   }
+  if (!axis_present(ax)) {
+    console_printf("[CAL_LUT] %c: ERR reason=driver_not_ready\r\n",
+                   axis_name(ax));
+    return;
+  }
   cfg = axis_ctrl_cfg(ax);
   steps_per_stop = (int32_t)(4U * (uint32_t)cfg->tmc.microsteps); /* 4 fullsteps = 7.2 deg */
   vmax_steps = 50.0f * (float)cfg->tmc.microsteps;               /* 0.25 rev/s */
   accel_steps = 400.0f * (float)cfg->tmc.microsteps;             /* 2.0 rev/s^2 */
   p0 = stepgen_position(ax);
 
-  console_printf("[CAL_LUT] %c: starting 50-stop CW+CCW sweep (1 rev = %ld usteps, H=%u)...\r\n",
-                 axis_name(ax), (long)(steps_per_stop * (int32_t)CAL_LUT_STOPS),
-                 (unsigned)harmonics);
+  {
+    const axis_status_t *st = axis_ctrl_status(ax);
+    const bool was_homed = st->homed;
+    const int32_t rev_steps = steps_per_stop * (int32_t)CAL_LUT_STOPS;
+    bool sweep_ok = true;
 
-  /* CW sweep: stops 0 .. 49 (7.2 deg / 1 electrical cycle per stop) */
-  for (i = 0U; i < CAL_LUT_STOPS; i++) {
-    ref_deg[i] = (float)i * (360.0f / (float)CAL_LUT_STOPS);
-    stepgen_move_to(ax, p0 + ((int32_t)i * steps_per_stop), vmax_steps, accel_steps);
-    if (!cal_lut_wait_stop(ax, CAL_LUT_MOVE_TIMEOUT_MS)) {
-      console_printf("[CAL_LUT] %c: CW move timeout at stop %lu\r\n",
-                     axis_name(ax), (unsigned long)i);
+    if (was_homed && ((p0 + rev_steps) > st->soft_max)) {
+      console_printf("[CAL_LUT] %c: ERR reason=insufficient_headroom\r\n",
+                     axis_name(ax));
       return;
     }
-    HAL_Delay(CAL_LUT_SETTLE_MS);
-    if (!cal_lut_sample_circular_mean(ax, &cw_raw[i])) {
-      console_printf("[CAL_LUT] %c: encoder read failed at CW stop %lu\r\n",
-                     axis_name(ax), (unsigned long)i);
+    if (!was_homed) {
+      axis_hw_set_limits(ax, INT32_MIN, INT32_MAX);
+      (void)axis_hw_take_limit_hit(ax);
+    }
+    if (axis_hw_apply_profile(ax, AXIS_PROFILE_RUN, cfg) != AXIS_HW_OK) {
+      console_printf("[CAL_LUT] %c: ERR reason=driver_profile\r\n",
+                     axis_name(ax));
       return;
     }
-  }
-  /* Complete full 360 deg turn before reversing for symmetric backlash */
-  stepgen_move_to(ax, p0 + ((int32_t)CAL_LUT_STOPS * steps_per_stop), vmax_steps, accel_steps);
-  if (!cal_lut_wait_stop(ax, CAL_LUT_MOVE_TIMEOUT_MS)) {
-    console_printf("[CAL_LUT] %c: 360 deg turnaround timeout\r\n", axis_name(ax));
-    return;
-  }
-  HAL_Delay(CAL_LUT_SETTLE_MS);
+    axis_hw_driver_enable(ax, true);
+    HAL_Delay(50U);
 
-  /* CCW sweep: stops 49 .. 0 */
-  for (i = CAL_LUT_STOPS; i > 0U; i--) {
-    const uint32_t idx = i - 1U;
-    stepgen_move_to(ax, p0 + ((int32_t)idx * steps_per_stop), vmax_steps, accel_steps);
-    if (!cal_lut_wait_stop(ax, CAL_LUT_MOVE_TIMEOUT_MS)) {
-      console_printf("[CAL_LUT] %c: CCW move timeout at stop %lu\r\n",
-                     axis_name(ax), (unsigned long)idx);
-      return;
+    console_printf("[CAL_LUT] %c: starting 50-stop CW+CCW sweep (1 rev = %ld usteps, H=%u)...\r\n",
+                   axis_name(ax), (long)rev_steps, (unsigned)harmonics);
+
+    /* CW sweep: stops 0 .. 49 (7.2 deg / 1 electrical cycle per stop) */
+    for (i = 0U; sweep_ok && (i < CAL_LUT_STOPS); i++) {
+      ref_deg[i] = (float)i * (360.0f / (float)CAL_LUT_STOPS);
+      stepgen_move_to(ax, p0 + ((int32_t)i * steps_per_stop), vmax_steps, accel_steps);
+      if (!cal_lut_wait_stop(ax, CAL_LUT_MOVE_TIMEOUT_MS)) {
+        console_printf("[CAL_LUT] %c: ERR reason=cw_timeout stop=%lu\r\n",
+                       axis_name(ax), (unsigned long)i);
+        sweep_ok = false;
+        break;
+      }
+      HAL_Delay(CAL_LUT_SETTLE_MS);
+      if (!cal_lut_sample_circular_mean(ax, &cw_raw[i])) {
+        console_printf("[CAL_LUT] %c: ERR reason=cw_enc_read stop=%lu\r\n",
+                       axis_name(ax), (unsigned long)i);
+        sweep_ok = false;
+        break;
+      }
     }
-    HAL_Delay(CAL_LUT_SETTLE_MS);
-    if (!cal_lut_sample_circular_mean(ax, &ccw_raw[idx])) {
-      console_printf("[CAL_LUT] %c: encoder read failed at CCW stop %lu\r\n",
-                     axis_name(ax), (unsigned long)idx);
+    /* Complete full 360 deg turn before reversing for symmetric backlash */
+    if (sweep_ok) {
+      stepgen_move_to(ax, p0 + rev_steps, vmax_steps, accel_steps);
+      if (!cal_lut_wait_stop(ax, CAL_LUT_MOVE_TIMEOUT_MS)) {
+        console_printf("[CAL_LUT] %c: ERR reason=turnaround_timeout\r\n", axis_name(ax));
+        sweep_ok = false;
+      } else {
+        HAL_Delay(CAL_LUT_SETTLE_MS);
+      }
+    }
+
+    /* CCW sweep: stops 49 .. 0 */
+    for (i = CAL_LUT_STOPS; sweep_ok && (i > 0U); i--) {
+      const uint32_t idx = i - 1U;
+      stepgen_move_to(ax, p0 + ((int32_t)idx * steps_per_stop), vmax_steps, accel_steps);
+      if (!cal_lut_wait_stop(ax, CAL_LUT_MOVE_TIMEOUT_MS)) {
+        console_printf("[CAL_LUT] %c: ERR reason=ccw_timeout stop=%lu\r\n",
+                       axis_name(ax), (unsigned long)idx);
+        sweep_ok = false;
+        break;
+      }
+      HAL_Delay(CAL_LUT_SETTLE_MS);
+      if (!cal_lut_sample_circular_mean(ax, &ccw_raw[idx])) {
+        console_printf("[CAL_LUT] %c: ERR reason=ccw_enc_read stop=%lu\r\n",
+                       axis_name(ax), (unsigned long)idx);
+        sweep_ok = false;
+        break;
+      }
+    }
+
+    if (!was_homed) {
+      axis_hw_driver_enable(ax, false);
+    }
+    if (!sweep_ok) {
       return;
     }
   }

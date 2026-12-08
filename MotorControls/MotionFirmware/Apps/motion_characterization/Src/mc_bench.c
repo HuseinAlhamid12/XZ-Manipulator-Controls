@@ -348,7 +348,8 @@ static uint8_t hw_enc_read_health(void *ctx, uint8_t bus, uint8_t *status,
         return (uint8_t)AS5600_ERROR_NOT_INITIALIZED;
     }
     as5600_diagnostics_t d;
-    const as5600_result_t r = as5600_read_diagnostics(&g_enc[bus], &d, MC_I2C_RAW_TIMEOUT_MS);
+    /* 3 sequential I2C reads at 100 kHz take ~1.23 ms; 5 ms avoids 1 ms SysTick quantization timeouts. */
+    const as5600_result_t r = as5600_read_diagnostics(&g_enc[bus], &d, 5U);
     if (r == AS5600_OK) {
         *status = d.status;
         *agc = d.agc;
