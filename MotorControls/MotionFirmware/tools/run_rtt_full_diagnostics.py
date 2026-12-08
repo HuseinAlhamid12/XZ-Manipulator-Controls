@@ -29,7 +29,6 @@ import subprocess
 import time
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 import serial
 
@@ -823,225 +822,6 @@ def run_phase5(
     return rows, p5_sum
 
 
-def make_dashboard(
-    out_png: Path,
-    p1_rows: list[dict],
-    p1_segs: dict[str, list[int]],
-    p1_sum: dict,
-    p2_curves: dict[str, dict],
-    p2_sum: dict,
-    p3_rows: list[dict],
-    p3_sum: dict,
-    p4_rows: list[dict],
-    p4_sum: dict,
-) -> None:
-    fig, axes = plt.subplots(3, 2, figsize=(16, 13), dpi=160)
-    fig.patch.set_facecolor("#0f1117")
-    for ax in axes.flat:
-        ax.set_facecolor("#161922")
-        ax.tick_params(colors="#d0d5e0", labelsize=9)
-        ax.xaxis.label.set_color("#e2e8f0")
-        ax.yaxis.label.set_color("#e2e8f0")
-        ax.title.set_color("#f8fafc")
-        for sp in ax.spines.values():
-            sp.set_color("#334155")
-        ax.grid(True, color="#262c3a", linewidth=0.6, alpha=0.8)
-
-    # Panel 1: Phase 1 High-Rate Standstill Noise ASD (OFF vs HOLD @ ~992 Hz RTT)
-    ax = axes[0, 0]
-    fs1 = p1_sum["timing"]["effective_hz"]
-    for tag, ls in (("OFF", "-"), ("HOLD", "--")):
-        seg = [p1_rows[i] for i in p1_segs[tag]]
-        for nm, ck, col in (("X", "xc", "#38bdf8"), ("Z", "zc", "#fb923c")):
-            deg = np.array([r[ck] for r in seg], dtype=float) * DEG_PER_COUNT
-            fr, asd = compute_psd(deg, fs1)
-            m = fr >= 1.0
-            ax.semilogy(
-                fr[m],
-                asd[m] + 1e-7,
-                ls,
-                color=col,
-                alpha=0.88,
-                lw=1.1,
-                label=f"{nm} {tag}",
-            )
-    ax.set_title(
-        f"Phase 1: Standstill Noise ASD ({fs1:.0f} Hz RTT, Nyquist {fs1 / 2:.0f} Hz, drop={p1_sum['timing']['fw_drop']})"
-    )
-    ax.set_xlabel("Frequency (Hz)")
-    ax.set_ylabel("ASD (deg / sqrt(Hz))")
-    ax.legend(
-        facecolor="#1e2230",
-        edgecolor="#334155",
-        labelcolor="#e2e8f0",
-        fontsize=8,
-        ncol=2,
-    )
-
-    # Panel 2: Phase 2 Hardware-Triggered 360-deg CW Uncalibrated vs CAL_FLASH LUT INL
-    ax = axes[0, 1]
-    for nm, col in (("X", "#38bdf8"), ("Z", "#fb923c")):
-        p_rel, eu, ec = p2_curves[nm]["CW"]
-        ax.plot(
-            p_rel,
-            eu,
-            ":",
-            color=col,
-            alpha=0.55,
-            lw=1.1,
-            label=f"{nm} Uncal (RMS {np.sqrt(np.mean(eu**2)):.3f} deg)",
-        )
-        ax.plot(
-            p_rel,
-            ec,
-            "-",
-            color=col,
-            lw=1.6,
-            label=f"{nm} LUT Cal (RMS {np.sqrt(np.mean(ec**2)):.3f} deg)",
-        )
-    ax.set_xlim(0, 360)
-    ax.set_title(
-        f"Phase 2: 360 deg CW Uncal vs CAL_FLASH LUT ({p2_sum['timing']['effective_hz']:.0f} Hz RTT, drop={p2_sum['timing']['fw_drop']})"
-    )
-    ax.set_xlabel("Shaft Angle (deg)")
-    ax.set_ylabel("Angle Residual (deg)")
-    ax.legend(
-        facecolor="#1e2230",
-        edgecolor="#334155",
-        labelcolor="#e2e8f0",
-        fontsize=8,
-        loc="upper right",
-    )
-
-    # Panel 3: Phase 3 Full Dynamic Velocity Sweep (-900..+900 deg/s, 500 Hz exact, drop=0)
-    ax = axes[1, 0]
-    t3 = (np.array([r["t_ms"] for r in p3_rows]) - p3_rows[0]["t_ms"]) * 1e-3
-    ax.plot(
-        t3,
-        [r["xv"] for r in p3_rows],
-        color="#38bdf8",
-        lw=1.1,
-        label="X PLL vel (deg/s)",
-    )
-    ax.plot(
-        t3,
-        [r["zv"] for r in p3_rows],
-        color="#fb923c",
-        lw=1.1,
-        alpha=0.85,
-        label="Z PLL vel (deg/s)",
-    )
-    ax.set_title(
-        f"Phase 3: Dual-Axis -900..+900 deg/s Sweep ({p3_sum['timing']['effective_hz']:.1f} Hz, drop={p3_sum['timing']['fw_drop']})"
-    )
-    ax.set_xlabel("Time (s)")
-    ax.set_ylabel("Shaft Velocity (deg/s)")
-    ax.legend(
-        facecolor="#1e2230", edgecolor="#334155", labelcolor="#e2e8f0", fontsize=8
-    )
-
-    # Panel 4: Phase 3 Live TMC2240 StallGuard4 vs Speed Curve (including 0 deg/s standstill!)
-    ax = axes[1, 1]
-    for nm, col in (("X", "#38bdf8"), ("Z", "#fb923c")):
-        spds, means, stds = [], [], []
-        for k, d in p3_sum["axes"][nm].items():
-            if d.get("n_steady", 0) > 0:
-                spds.append(float(k))
-                means.append(d["sg4_mean"])
-                stds.append(d["sg4_std"])
-        ax.errorbar(
-            spds,
-            means,
-            yerr=stds,
-            fmt="-o",
-            color=col,
-            capsize=3,
-            lw=1.5,
-            label=f"{nm} SG4 (mean +/- 1 std)",
-        )
-    ax.set_title("Phase 3: TMC2240 StallGuard4 vs Velocity (500 Hz Live SPI1)")
-    ax.set_xlabel("Commanded Shaft Velocity (deg/s)")
-    ax.set_ylabel("SG4_RESULT (0..510)")
-    ax.legend(
-        facecolor="#1e2230", edgecolor="#334155", labelcolor="#e2e8f0", fontsize=8
-    )
-
-    # Panel 5: Phase 3 Bus Voltage & Thermal Curve
-    ax = axes[2, 0]
-    ax.plot(
-        t3, [r["vm"] / 1000.0 for r in p3_rows], color="#a78bfa", lw=1.2, label="VM (V)"
-    )
-    ax.set_ylabel("Bus Voltage VM (V)", color="#a78bfa")
-    ax.set_xlabel("Time (s)")
-    ax2 = ax.twinx()
-    ax2.plot(
-        t3,
-        [r["xt"] / 10.0 for r in p3_rows],
-        color="#38bdf8",
-        lw=1.4,
-        label="X Temp (°C)",
-    )
-    ax2.plot(
-        t3,
-        [r["zt"] / 10.0 for r in p3_rows],
-        color="#fb923c",
-        lw=1.4,
-        label="Z Temp (°C)",
-    )
-    ax2.set_ylabel("TMC2240 Temp (°C)", color="#e2e8f0")
-    ax2.tick_params(colors="#d0d5e0", labelsize=9)
-    ax.set_title("Phase 3: Supply Rail VM & TMC2240 Thermal Drift Under Dual-Axis Load")
-    h1, l1 = ax.get_legend_handles_labels()
-    h2, l2 = ax2.get_legend_handles_labels()
-    ax2.legend(
-        h1 + h2,
-        l1 + l2,
-        facecolor="#1e2230",
-        edgecolor="#334155",
-        labelcolor="#e2e8f0",
-        fontsize=8,
-        loc="upper left",
-    )
-
-    # Panel 6: Phase 4 Simultaneous 3-Axis (X + Z + R) Non-Blocking Trajectory
-    ax = axes[2, 1]
-    t4 = (np.array([r["t_ms"] for r in p4_rows]) - p4_rows[0]["t_ms"]) * 1e-3
-    r_deg = np.array([r["rp"] for r in p4_rows], dtype=float) * DEG_PER_USTEP
-    x_deg = np.array([r["xp"] for r in p4_rows], dtype=float) * DEG_PER_USTEP
-    z_deg = np.array([r["zp"] for r in p4_rows], dtype=float) * DEG_PER_USTEP
-    ax.plot(t4, r_deg, color="#4ade80", lw=1.7, label="R Theta (TIM23, deg)")
-    ax.plot(t4, x_deg, color="#38bdf8", lw=1.1, alpha=0.85, label="X Shaft (TIM5, deg)")
-    ax.plot(
-        t4,
-        z_deg,
-        color="#fb923c",
-        lw=1.1,
-        ls="--",
-        alpha=0.85,
-        label="Z Shaft (TIM2, deg)",
-    )
-    ax.set_title(
-        f"Phase 4: Simultaneous 3-Axis X+Z+R ({p4_sum['timing']['effective_hz']:.0f} Hz, "
-        f"max dt={p4_sum['timing']['dt_max_ms']:.2f} ms, drop={p4_sum['timing']['fw_drop']})"
-    )
-    ax.set_xlabel("Time (s)")
-    ax.set_ylabel("Shaft Angle (deg)")
-    ax.legend(
-        facecolor="#1e2230", edgecolor="#334155", labelcolor="#e2e8f0", fontsize=8
-    )
-
-    fig.suptitle(
-        "STM32H723ZE Full-Machine 24-Channel SEGGER RTT Channel 1 Diagnostics (Zero Drops, Zero UART Polling)",
-        color="#f8fafc",
-        fontsize=14,
-        fontweight="bold",
-        y=0.995,
-    )
-    fig.tight_layout(rect=(0, 0, 1, 0.985))
-    fig.savefig(out_png, facecolor=fig.get_facecolor())
-    plt.close(fig)
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--port", default="COM11")
@@ -1174,7 +954,7 @@ def main() -> int:
             "CW_360" if i in cw_set else ("CCW_360" if i in ccw_set else "IDLE")
         ),
     )
-    p2_sum, p2_curves = analyze_phase2(p2_rows, p2_ts)
+    p2_sum, _p2_curves = analyze_phase2(p2_rows, p2_ts)
 
     # --- Phase 3: Full Dynamic -900..+900 deg/s Velocity & StallGuard4 Sweep (@ 500 Hz exact) ---
     print(
@@ -1334,22 +1114,10 @@ def main() -> int:
     (out_dir / "summary.json").write_text(
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"
     )
-    make_dashboard(
-        out_dir / "fig_rtt_full_diagnostics.png",
-        p1_rows,
-        p1_segs,
-        p1_sum,
-        p2_curves,
-        p2_sum,
-        p3_rows,
-        p3_sum,
-        p4_rows,
-        p4_sum,
-    )
     fig_script = Path(__file__).resolve().parent / "generate_rtt_diagnostic_figures.py"
     if fig_script.exists():
         print(
-            "\n[FIGURES] Generating 7 dedicated deep-dive diagnostic figures...",
+            "\n[FIGURES] Generating all 8 publication diagnostic figures...",
             flush=True,
         )
         subprocess.run(
