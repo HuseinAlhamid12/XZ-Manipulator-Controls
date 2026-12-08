@@ -114,6 +114,8 @@ Connect to `USART2` (`PD5`/`PD6` on `J26` @ 115200 8N1) or open SEGGER RTT Termi
 | `lut_status [axis]` | Show STM32H7 Flash Sector 3 (`0x08060000`) append-only slot metadata, active RAM LUT CRC32/monotonicity, and `vel_dps` (`[LUT]` `key=value` format) |
 | `lut_clear <axis\|all>` | Clear one axis (append-only RMW) or erase Sector 3 (`all`) and disable RAM LUT (refused unless all axes are idle; emits `[CAL_LUT] <ax\|all>: OK\|ERR action=clear err=...`) |
 
+> **Next Bench Steps:** See [`docs/testing/records/as5600_x_fixed_enclosure_20261208/README.md` §4](../../../../docs/testing/records/as5600_x_fixed_enclosure_20261208/README.md#4-hardware-pending-verification-checklist) for the hardware-pending `cal_lut` / Flash Sector 3 / PLL verification checklist.
+
 ---
 
 ## 6. How It Works

@@ -81,3 +81,5 @@ cmake -S MotorControls\Drivers\TMC2240-Driver\Tests -B MotorControls\Drivers\TMC
 cmake --build MotorControls\Drivers\TMC2240-Driver\Tests\build-host
 ctest --test-dir MotorControls\Drivers\TMC2240-Driver\Tests\build-host --output-on-failure
 ```
+
+> **Next Bench Steps (Hardware-Pending):** See [`records/as5600_x_fixed_enclosure_20261208/README.md` §4](records/as5600_x_fixed_enclosure_20261208/README.md#4-hardware-pending-verification-checklist) for the ordered STM32H723 on-target verification checklist (concurrent `I2C1`/`I2C4` timing, `cal_lut` + Sector 3 Flash persistence, and PLL velocity telemetry).
