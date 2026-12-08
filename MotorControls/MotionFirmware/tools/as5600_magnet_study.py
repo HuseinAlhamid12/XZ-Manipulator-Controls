@@ -1012,6 +1012,7 @@ def _analyze_emi(csv_path: Path) -> dict[str, Any]:
                 "cs_actual_mean": round(float(np.mean(sub["cs_actual"].to_numpy())), 1),
                 "ml_pct": round(100.0 * float(np.mean(sub["ml"].to_numpy())), 1),
                 "_cnt_z": cnt_z,
+                "_mag_delta": mag - np.mean(mag),
             }
     return out
 
@@ -1368,7 +1369,130 @@ def _make_figures(
     # ------------------------------------------------------------------
     # Fig 3: SF Sweep, Hysteresis Sweep, and Drivers ON (24V EMI) vs OFF
     # ------------------------------------------------------------------
-    if sf_trials or hyst_trials or emi:
+    if emi and not sf_trials and not hyst_trials:
+        fig, axes = plt.subplots(1, 3, figsize=(15.5, 4.8), constrained_layout=True)
+        fig.suptitle(
+            "AS5600 Post-LUT 24 V Stepper Holding-Current EMI & Static Stability (Phase 1C): X vs Z",
+            fontsize=13,
+            fontweight="bold",
+        )
+
+        # Panel A: Static Angle Jitter Time-Series (Drivers OFF vs 24 V Hold ON)
+        ax = axes[0]
+        for axis, col in (("x", COL_X), ("z", COL_Z)):
+            off_y = emi[axis]["drivers_off"]["_cnt_z"]
+            on_y = emi[axis]["hold_on_24v"]["_cnt_z"]
+            n_off = len(off_y)
+            n_on = len(on_y)
+            x_off = np.arange(n_off)
+            x_on = np.arange(n_off, n_off + n_on)
+            ax.plot(
+                x_off,
+                off_y,
+                "-",
+                lw=1.3,
+                color=col,
+                alpha=0.85,
+                label=f"{axis.upper()} OFF (RMS={emi[axis]['drivers_off']['rms_cnt']:.2f} cnt)",
+            )
+            ax.plot(
+                x_on,
+                on_y,
+                "--",
+                lw=1.3,
+                color=col,
+                alpha=0.95,
+                label=f"{axis.upper()} 24V ON (RMS={emi[axis]['hold_on_24v']['rms_cnt']:.2f} cnt)",
+            )
+        n_split = len(emi["x"]["drivers_off"]["_cnt_z"])
+        ax.axvline(n_split - 0.5, color="black", ls=":", lw=1.2)
+        ax.text(n_split * 0.5, 0.92, "Drivers OFF", ha="center", va="top", transform=ax.get_xaxis_transform(), fontsize=8.5, color="#444")
+        ax.text(n_split * 1.5, 0.92, "24V Hold ON", ha="center", va="top", transform=ax.get_xaxis_transform(), fontsize=8.5, color="#444")
+        ax.set_title("(a) Static Angle Residual (counts vs mean)")
+        ax.set_xlabel("Sample Index (0-119 OFF, 120-239 24V Hold ON)")
+        ax.set_ylabel("Angle Residual (counts)")
+        ax.set_ylim(-1.2, 1.2)
+        ax.grid(True, alpha=0.3)
+        ax.legend(loc="lower left", fontsize=8)
+
+        # Panel B: CORDIC Magnitude Stability under 24 V Holding PWM
+        ax = axes[1]
+        for axis, col in (("x", COL_X), ("z", COL_Z)):
+            off_m = emi[axis]["drivers_off"]["_mag_delta"]
+            on_m = emi[axis]["hold_on_24v"]["_mag_delta"]
+            n_off = len(off_m)
+            x_off = np.arange(n_off)
+            x_on = np.arange(n_off, n_off + len(on_m))
+            ax.plot(
+                x_off,
+                off_m,
+                "-",
+                lw=1.2,
+                color=col,
+                alpha=0.75,
+                label=f"{axis.upper()} OFF (std={emi[axis]['drivers_off']['mag_std']:.2f})",
+            )
+            ax.plot(
+                x_on,
+                on_m,
+                "--",
+                lw=1.3,
+                color=col,
+                alpha=0.95,
+                label=f"{axis.upper()} 24V ON (std={emi[axis]['hold_on_24v']['mag_std']:.2f})",
+            )
+        ax.axvline(n_split - 0.5, color="black", ls=":", lw=1.2)
+        ax.text(n_split * 0.5, 0.92, "Drivers OFF", ha="center", va="top", transform=ax.get_xaxis_transform(), fontsize=8.5, color="#444")
+        ax.text(n_split * 1.5, 0.92, "24V Hold ON", ha="center", va="top", transform=ax.get_xaxis_transform(), fontsize=8.5, color="#444")
+        ax.set_title("(b) Magnetic Field Stability (CORDIC MAG Δ)")
+        ax.set_xlabel("Sample Index (0-119 OFF, 120-239 24V Hold ON)")
+        ax.set_ylabel("MAGNITUDE - Mean (counts)")
+        ax.set_ylim(-5.0, 5.0)
+        ax.grid(True, alpha=0.3)
+        ax.legend(loc="lower left", fontsize=8)
+
+        # Panel C: Drivers OFF vs Drivers ON (24 V Holding EMI) Bar Summary
+        ax = axes[2]
+        labels = ["Drivers OFF\n(ENN=HIGH)", "Drivers ON\n(24V Hold PWM)"]
+        x_vals = [
+            emi["x"]["drivers_off"]["rms_cnt"],
+            emi["x"]["hold_on_24v"]["rms_cnt"],
+        ]
+        z_vals = [
+            emi["z"]["drivers_off"]["rms_cnt"],
+            emi["z"]["hold_on_24v"]["rms_cnt"],
+        ]
+        pos = np.arange(2)
+        w = 0.34
+        b1 = ax.bar(pos - w / 2, x_vals, width=w, color=COL_X, label=LBL_X)
+        b2 = ax.bar(pos + w / 2, z_vals, width=w, color=COL_Z, label=LBL_Z)
+        for bars, p2ps in (
+            (b1, [emi["x"]["drivers_off"]["p2p_cnt"], emi["x"]["hold_on_24v"]["p2p_cnt"]]),
+            (b2, [emi["z"]["drivers_off"]["p2p_cnt"], emi["z"]["hold_on_24v"]["p2p_cnt"]]),
+        ):
+            for bar, p2p in zip(bars, p2ps):
+                h = bar.get_height()
+                ax.text(
+                    bar.get_x() + bar.get_width() / 2,
+                    h + 0.015,
+                    f"{h:.2f} RMS\n({p2p:.0f} P2P)",
+                    ha="center",
+                    va="bottom",
+                    fontsize=8.0,
+                )
+        ax.set_xticks(pos)
+        ax.set_xticklabels(labels)
+        ax.set_title("(c) 24 V Holding-Current EMI Summary\n(Raw SF/HYST sweeps in Stage 3)")
+        ax.set_ylim(0, max(x_vals + z_vals + [0.1]) * 1.32)
+        ax.set_ylabel("Static RMS Noise (counts)")
+        ax.grid(True, axis="y", alpha=0.3)
+        ax.legend(loc="upper right", fontsize=8.5)
+
+        fname = "fig3_filter_and_emi_tradeoffs.png"
+        fig.savefig(out_dir / fname)
+        plt.close(fig)
+        figs_made.append(fname)
+    elif sf_trials or hyst_trials or emi:
         fig, axes = plt.subplots(1, 3, figsize=(15, 4.8), constrained_layout=True)
         fig.suptitle(
             "AS5600 Filter Trade-Offs & 24 V Stepper Holding-Current EMI Sensitivity: X vs Z",

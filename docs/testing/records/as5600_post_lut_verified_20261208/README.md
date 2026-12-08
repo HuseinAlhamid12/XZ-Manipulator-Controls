@@ -71,8 +71,8 @@ The live on-MCU Flash LUT completely cancels the Stage 3 near-field eccentricity
 
 *\*Note: Both non-zero `slow_0.25rps` return errors occurred solely on **Cycle 1** (`X: 497 → 496`, `−1 cnt`; `Z: 2424 → 2419`, `−5 cnt`), reflecting initial rotor detent pull-in from unenergized rest. Across all remaining **16/16 energized cycles** on both X and Z (`slow` cycles 2–5, `med` 1–5, `fast` 1–5, `long_5rev` 1–2), return-to-zero error was identically **`0.0000°` (`0 cnt`)** with `0` I²C errors.*
 
-### Phase 1C — 24 V Holding-PWM EMI (`phase1c_hold_vs_off_emi.csv`)
-![Figure 3: Holding-PWM EMI](fig3_filter_and_emi_tradeoffs.png)
+### Phase 1C — 24 V Holding-PWM EMI & Static Stability (`phase1c_hold_vs_off_emi.csv`)
+![Figure 3: Post-LUT 24 V Holding-PWM EMI and static stability](fig3_filter_and_emi_tradeoffs.png)
 
 | Axis | Drivers OFF (`CS_ACTUAL = 0`, `N = 120`) | 24 V Hold ON (`N = 120`) | `ML = 1` Rate |
 | :--- | :---: | :---: | :---: |
@@ -119,11 +119,20 @@ Measured on the same board (`I2C1` + `I2C4` at `100 kHz`, `Timing = 0x10C0ECFF`,
 
 ---
 
-## 6. Interactive Rerun Replay (`as5600_post_lut_empirical_20261208.rrd`)
+## 6. Interactive 2-Act Rerun Dashboard (`as5600_post_lut_empirical_20261208.rrd`)
 
-Open the interactive multi-timeline recording (Stage 3 pre-LUT vs. same-sweep uncal vs. empirical Flash-LUT INL curves + Phase 1D `−900..+900 deg/s` PLL velocity tracking + embedded `/provenance` summary) in the Rerun viewer:
+An interactive 2-act Rerun 0.39 dashboard with a custom `rerun.blueprint` layout:
+- **Act 1 (`0–10 s`):** Live 360° CW+CCW sweep on animated dual-axis **Rotor Dials** (`15×` angular exaggeration: Red same-sweep `raw_uncal` orbit vs. Green live Flash-LUT orbit), **2D X–Z Linear Carriage Bullseye (`mm`)** (`0.02 / 0.05 / 0.10 mm` rings), **Harmonics `H1–H8` Collapse** tab, and synchronized INL/mm plots.
+- **Act 2 (`10.5–19.5 s`):** Live 20 Hz PLL velocity sweep (`−900..+900 deg/s`) driving live spinning shaft needles + perimeter speedometer arcs alongside the commanded-vs-measured staircase and zoomed residual-error tab.
 
 ```powershell
+# Regenerate directly from this record + Stage 3 baseline:
+uv run MotorControls\MotionFirmware\tools\as5600_cal_to_rerun.py `
+  --record-dir docs\testing\records\as5600_post_lut_verified_20261208 `
+  --baseline-dir docs\testing\records\as5600_x_fixed_enclosure_20261208 `
+  --out docs\testing\records\as5600_post_lut_verified_20261208\as5600_post_lut_empirical_20261208.rrd
+
+# Open in Rerun viewer (press Space to play both acts):
 uv run --with rerun-sdk==0.39.0 rerun docs\testing\records\as5600_post_lut_verified_20261208\as5600_post_lut_empirical_20261208.rrd
 ```
 
@@ -142,7 +151,7 @@ uv run --with rerun-sdk==0.39.0 rerun docs\testing\records\as5600_post_lut_verif
 | `comparison_pre_vs_post_lut.json` | Stage 3 pre-LUT vs. same-sweep uncal vs. offline sim vs. empirical post-LUT metrics |
 | `fig_before_vs_after_lut_xz.png` | 2-axis pre-LUT vs. empirical post-LUT 360° INL & harmonic suppression chart |
 | `fig1_rotation_360_profile.png` | Full Phase 1A 360° post-LUT INL, AGC, MAG, and harmonic profile |
-| `fig3_filter_and_emi_tradeoffs.png` | Phase 1C drivers-OFF vs. 24 V hold-ON EMI comparison |
+| `fig3_filter_and_emi_tradeoffs.png` | Phase 1C static angle residual, CORDIC `MAG` stability & 24 V hold EMI summary |
 | `fig4_multispeed_repeatability.png` | Phase 1B 17-cycle multi-speed repeatability chart |
 | `fig5_post_lut_pll_velocity.png` | Phase 1D `−900..+900 deg/s` live 20 Hz PLL velocity tracking & residual error chart |
-| `as5600_post_lut_empirical_20261208.rrd` | Interactive Rerun 0.39 recording (`14` chunks, `842` rows) |
+| `as5600_post_lut_empirical_20261208.rrd` | Interactive 2-act Rerun 0.39 dashboard (`104` chunks, `3,825` rows, embedded blueprint) |
