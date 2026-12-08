@@ -55,6 +55,13 @@ SWEEP_STEPS: list[tuple[float, float]] = [
     (900.0, 5.0),
 ]
 
+REPEAT_PROFILES: list[tuple[str, float, float, int]] = [
+    ("slow_0.25rps", 0.25, 1.0, 5),
+    ("med_1.0rps", 1.0, 1.0, 5),
+    ("fast_2.5rps", 2.5, 1.0, 5),
+    ("long_5rev_1.5rps", 1.5, 5.0, 2),
+]
+
 CSV_FIELDS = [
     "t_s",
     "t_ms",
@@ -592,6 +599,230 @@ def analyze_phase4(rows: list[dict], cli_log: str, tstats: dict) -> dict:
     }
 
 
+def run_phase5(
+    *,
+    device: str,
+    rtt_address: str,
+    port: str,
+    baud: int,
+    rate_hz: int,
+    out_dir: Path,
+    tmp_dir: Path,
+) -> tuple[list[dict], dict]:
+    print(
+        f"\n[PHASE 5] Multi-Speed & Multi-Rev Repeatability (17 cycles @ {rate_hz} Hz RTT)...",
+        flush=True,
+    )
+    est_s = 0.0
+    for _name, rps, revs, cyc in REPEAT_PROFILES:
+        leg_s = revs / rps + 0.14 + 0.28
+        est_s += 2.0 * leg_s * cyc + 0.3
+    p5_dur = math.ceil(est_s + 6.0)
+
+    def p5_body(ser, w0, evs, _logs):
+        send_cmd(ser, f"set x haccel {X_HACCEL_MM_S2:.0f}", 0.06)
+        send_cmd(ser, f"set z haccel {Z_HACCEL_MM_S2:.0f}", 0.06)
+        time.sleep(0.35)
+        evs.append(
+            {
+                "stream_start_wall": w0,
+                "tag": "REF_START",
+                "profile": "REF",
+                "cycle": 0,
+                "t0": time.monotonic() - 0.25,
+                "t1": time.monotonic(),
+            }
+        )
+        for prof_name, rps, revs, n_cyc in REPEAT_PROFILES:
+            xv = rps * X_MM_PER_REV
+            zv = rps * Z_MM_PER_REV
+            xd = revs * X_MM_PER_REV
+            zd = revs * Z_MM_PER_REV
+            move_s = revs / rps + 0.14
+            send_cmd(ser, f"set x hspeed {xv:.2f}", 0.05)
+            send_cmd(ser, f"set z hspeed {zv:.2f}", 0.05)
+            for c in range(1, n_cyc + 1):
+                t_c0 = time.monotonic()
+                ser.write(f"jog x {xd:.2f}\r\njog z {zd:.2f}\r\n".encode("ascii"))
+                ser.flush()
+                time.sleep(move_s + 0.28)
+                t_fwd_end = time.monotonic()
+                ser.write(f"jog x {-xd:.2f}\r\njog z {-zd:.2f}\r\n".encode("ascii"))
+                ser.flush()
+                time.sleep(move_s + 0.28)
+                t_ret_end = time.monotonic()
+                if ser.in_waiting:
+                    _ = ser.read(ser.in_waiting)
+                evs.append(
+                    {
+                        "stream_start_wall": w0,
+                        "tag": f"{prof_name}_c{c}",
+                        "profile": prof_name,
+                        "rps": rps,
+                        "revs": revs,
+                        "cycle": c,
+                        "t0": t_c0,
+                        "t_fwd_settle0": t_fwd_end - 0.18,
+                        "t_fwd_settle1": t_fwd_end - 0.02,
+                        "t_ret_settle0": t_ret_end - 0.18,
+                        "t_ret_settle1": t_ret_end - 0.02,
+                        "t1": t_ret_end,
+                    }
+                )
+        time.sleep(0.3)
+
+    rows, tstats, evs, _ = run_rtt_window(
+        device=device,
+        rtt_address=rtt_address,
+        port=port,
+        baud=baud,
+        rate_hz=rate_hz,
+        duration_s=p5_dur,
+        jsonl_path=tmp_dir / "diag_p5.jsonl",
+        body_fn=p5_body,
+    )
+    w0 = evs[0]["stream_start_wall"]
+    h0 = rows[0]["host_s"]
+    cyc_evs = [e for e in evs if e["profile"] != "REF"]
+
+    def tag_fn(_i, r):
+        wt = w0 + (r["host_s"] - h0)
+        for e in cyc_evs:
+            if e["t0"] <= wt <= e["t1"]:
+                return e["tag"]
+        return "IDLE"
+
+    write_phase_csv(out_dir / "phase5_multispeed_repeatability.csv", rows, tag_fn)
+    tmp_f = tmp_dir / "diag_p5.jsonl"
+    if tmp_f.exists():
+        tmp_f.unlink()
+
+    x_sign = fit_sign(rows, "xp", "xv")
+    z_sign = fit_sign(rows, "zp", "zv")
+
+    # Baseline settled encoder counts right before Cycle 1
+    ref_ev = evs[0]
+    ref_rows = [
+        r for r in rows if ref_ev["t0"] <= (w0 + (r["host_s"] - h0)) <= ref_ev["t1"]
+    ] or rows[:50]
+    x_ref = float(np.median([r["xc"] for r in ref_rows]))
+    z_ref = float(np.median([r["zc"] for r in ref_rows]))
+    x_p0 = float(np.median([r["xp"] for r in ref_rows]))
+    z_p0 = float(np.median([r["zp"] for r in ref_rows]))
+
+    cycles_out: list[dict] = []
+    by_profile: dict[str, dict] = {}
+    for e in cyc_evs:
+        c_rows = [r for r in rows if e["t0"] <= (w0 + (r["host_s"] - h0)) <= e["t1"]]
+        fwd_rows = [
+            r
+            for r in rows
+            if e["t_fwd_settle0"] <= (w0 + (r["host_s"] - h0)) <= e["t_fwd_settle1"]
+        ]
+        ret_rows = [
+            r
+            for r in rows
+            if e["t_ret_settle0"] <= (w0 + (r["host_s"] - h0)) <= e["t_ret_settle1"]
+        ]
+        if not (c_rows and fwd_rows and ret_rows):
+            continue
+        x_fwd = float(np.median([r["xc"] for r in fwd_rows]))
+        z_fwd = float(np.median([r["zc"] for r in fwd_rows]))
+        x_ret = float(np.median([r["xc"] for r in ret_rows]))
+        z_ret = float(np.median([r["zc"] for r in ret_rows]))
+
+        exp_x_fwd = x_ref + x_sign * e["revs"] * 4096.0
+        exp_z_fwd = z_ref + z_sign * e["revs"] * 4096.0
+        x_fwd_err_cnt = x_fwd - exp_x_fwd
+        z_fwd_err_cnt = z_fwd - exp_z_fwd
+        x_ret_err_cnt = x_ret - x_ref
+        z_ret_err_cnt = z_ret - z_ref
+
+        cyc_d = {
+            "tag": e["tag"],
+            "profile": e["profile"],
+            "rps": e["rps"],
+            "revs": e["revs"],
+            "cycle": e["cycle"],
+            "x_fwd_err_cnt": round(x_fwd_err_cnt, 2),
+            "x_fwd_err_deg": round(x_fwd_err_cnt * DEG_PER_COUNT, 4),
+            "x_ret_err_cnt": round(x_ret_err_cnt, 2),
+            "x_ret_err_deg": round(x_ret_err_cnt * DEG_PER_COUNT, 4),
+            "x_ret_err_um": round(x_ret_err_cnt * (X_MM_PER_REV * 1000.0 / 4096.0), 2),
+            "x_peak_vel_dps": round(max(abs(r["xv"]) for r in c_rows), 1),
+            "x_sg4_mean": round(float(np.mean([r["xsg"] for r in c_rows])), 1),
+            "x_sg4_min": int(min(r["xsg"] for r in c_rows)),
+            "x_mag_min": int(min(r["xmg"] for r in c_rows)),
+            "x_mag_max": int(max(r["xmg"] for r in c_rows)),
+            "x_agc_min": int(min(r["xag"] for r in c_rows)),
+            "x_agc_max": int(max(r["xag"] for r in c_rows)),
+            "z_fwd_err_cnt": round(z_fwd_err_cnt, 2),
+            "z_fwd_err_deg": round(z_fwd_err_cnt * DEG_PER_COUNT, 4),
+            "z_ret_err_cnt": round(z_ret_err_cnt, 2),
+            "z_ret_err_deg": round(z_ret_err_cnt * DEG_PER_COUNT, 4),
+            "z_ret_err_um": round(z_ret_err_cnt * (Z_MM_PER_REV * 1000.0 / 4096.0), 2),
+            "z_peak_vel_dps": round(max(abs(r["zv"]) for r in c_rows), 1),
+            "z_sg4_mean": round(float(np.mean([r["zsg"] for r in c_rows])), 1),
+            "z_sg4_min": int(min(r["zsg"] for r in c_rows)),
+            "z_mag_min": int(min(r["zmg"] for r in c_rows)),
+            "z_mag_max": int(max(r["zmg"] for r in c_rows)),
+            "z_agc_min": int(min(r["zag"] for r in c_rows)),
+            "z_agc_max": int(max(r["zag"] for r in c_rows)),
+            "x_stepgen_ret_ustep": round(
+                float(np.median([r["xp"] for r in ret_rows])) - x_p0, 1
+            ),
+            "z_stepgen_ret_ustep": round(
+                float(np.median([r["zp"] for r in ret_rows])) - z_p0, 1
+            ),
+        }
+        cycles_out.append(cyc_d)
+
+    for prof_name, rps, revs, _n in REPEAT_PROFILES:
+        sub = [c for c in cycles_out if c["profile"] == prof_name]
+        if not sub:
+            continue
+        by_profile[prof_name] = {
+            "rps": rps,
+            "revs": revs,
+            "cycles": len(sub),
+            "x_max_abs_ret_cnt": round(max(abs(c["x_ret_err_cnt"]) for c in sub), 2),
+            "x_max_abs_ret_deg": round(max(abs(c["x_ret_err_deg"]) for c in sub), 4),
+            "x_max_abs_ret_um": round(max(abs(c["x_ret_err_um"]) for c in sub), 2),
+            "x_mean_abs_fwd_cnt": round(
+                float(np.mean([abs(c["x_fwd_err_cnt"]) for c in sub])), 2
+            ),
+            "z_max_abs_ret_cnt": round(max(abs(c["z_ret_err_cnt"]) for c in sub), 2),
+            "z_max_abs_ret_deg": round(max(abs(c["z_ret_err_deg"]) for c in sub), 4),
+            "z_max_abs_ret_um": round(max(abs(c["z_ret_err_um"]) for c in sub), 2),
+            "z_mean_abs_fwd_cnt": round(
+                float(np.mean([abs(c["z_fwd_err_cnt"]) for c in sub])), 2
+            ),
+        }
+
+    vm = np.array([r["vm"] for r in rows], dtype=float)
+    xt = np.array([r["xt"] / 10.0 for r in rows], dtype=float)
+    zt = np.array([r["zt"] / 10.0 for r in rows], dtype=float)
+    p5_sum = {
+        "timing": tstats,
+        "total_cycles": len(cycles_out),
+        "vm_mv": {
+            "min": round(float(np.min(vm)), 1),
+            "max": round(float(np.max(vm)), 1),
+        },
+        "x_temp_c": {
+            "start": round(float(xt[0]), 1),
+            "max": round(float(np.max(xt)), 1),
+        },
+        "z_temp_c": {
+            "start": round(float(zt[0]), 1),
+            "max": round(float(np.max(zt)), 1),
+        },
+        "by_profile": by_profile,
+        "cycles": cycles_out,
+    }
+    return rows, p5_sum
+
+
 def make_dashboard(
     out_png: Path,
     p1_rows: list[dict],
@@ -833,10 +1064,37 @@ def main() -> int:
         action="store_true",
         help="Skip automatic Rerun (.rrd) replay generation",
     )
+    ap.add_argument(
+        "--phase5-only",
+        action="store_true",
+        help="Run only Phase 5 repeatability and merge into existing summary.json",
+    )
     args = ap.parse_args()
     out_dir: Path = args.out_dir
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp_dir = Path("MotorControls/MotionFirmware/build")
+
+    if args.phase5_only:
+        _p5_rows, p5_sum = run_phase5(
+            device=args.device,
+            rtt_address=args.rtt_address,
+            port=args.port,
+            baud=args.baud,
+            rate_hz=args.p3_rate,
+            out_dir=out_dir,
+            tmp_dir=tmp_dir,
+        )
+        sum_path = out_dir / "summary.json"
+        summary = (
+            json.loads(sum_path.read_text(encoding="utf-8"))
+            if sum_path.exists()
+            else {}
+        )
+        summary["phase5_multispeed_repeatability"] = p5_sum
+        sum_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        print("\n=== PHASE 5 REPEATABILITY SUMMARY ===")
+        print(json.dumps(p5_sum, indent=2))
+        return 0
 
     # --- Phase 1: Standstill EMI OFF vs HOLD (5 s each @ 1000 Hz) ---
     print(
@@ -1046,6 +1304,16 @@ def main() -> int:
     )
     p4_sum = analyze_phase4(p4_rows, p4_log, p4_ts)
 
+    _p5_rows, p5_sum = run_phase5(
+        device=args.device,
+        rtt_address=args.rtt_address,
+        port=args.port,
+        baud=args.baud,
+        rate_hz=args.p3_rate,
+        out_dir=out_dir,
+        tmp_dir=tmp_dir,
+    )
+
     for name in ("diag_p1.jsonl", "diag_p2.jsonl", "diag_p3.jsonl", "diag_p4.jsonl"):
         f = tmp_dir / name
         if f.exists():
@@ -1061,6 +1329,7 @@ def main() -> int:
         "phase2_rotation_360": p2_sum,
         "phase3_velocity_sg4_sweep": p3_sum,
         "phase4_3axis_simultaneous": p4_sum,
+        "phase5_multispeed_repeatability": p5_sum,
     }
     (out_dir / "summary.json").write_text(
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"
@@ -1077,6 +1346,16 @@ def main() -> int:
         p4_rows,
         p4_sum,
     )
+    fig_script = Path(__file__).resolve().parent / "generate_rtt_diagnostic_figures.py"
+    if fig_script.exists():
+        print(
+            "\n[FIGURES] Generating 7 dedicated deep-dive diagnostic figures...",
+            flush=True,
+        )
+        subprocess.run(
+            ["uv", "run", str(fig_script), "--record-dir", str(out_dir)],
+            check=True,
+        )
     if not args.no_rrd:
         rrd_script = Path(__file__).resolve().parent / "rtt_diagnostics_to_rerun.py"
         if rrd_script.exists():

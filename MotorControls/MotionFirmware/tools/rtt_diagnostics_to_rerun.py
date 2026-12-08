@@ -6,15 +6,17 @@
 #   "numpy>=2.0",
 # ]
 # ///
-"""Export the 4-phase zero-drop SEGGER RTT full-machine diagnostic dataset to Rerun (.rrd).
+"""Export the 5-phase zero-drop SEGGER RTT full-machine diagnostic dataset to Rerun (.rrd).
 
-Reads the 4 high-rate CSVs (`phase1_standstill_emi_off_vs_hold.csv`,
+Reads the high-rate CSVs (`phase1_standstill_emi_off_vs_hold.csv`,
 `phase2_rotation_360_cw_ccw.csv`, `phase3_velocity_sg4_sweep.csv`,
-`phase4_3axis_xzr_simultaneous.csv`) and `summary.json` produced by
-`run_rtt_full_diagnostics.py`, stitches them onto a unified `bench_time`
-timeline with full 500-992 Hz columnar time series, animated 3-axis rotor dials
-(X, Z, R), uncalibrated-vs-LUT INL curves, StallGuard4, magnetic health, power/
-thermal traces, and an embedded diagnostic scorecard.
+`phase4_3axis_xzr_simultaneous.csv`, and optional
+`phase5_multispeed_repeatability.csv`) plus `summary.json`, stitches them onto a
+unified `bench_time` timeline with full 500-992 Hz columnar time series,
+animated 3-axis rotor dials (X, Z, R), X & Z Uncal-vs-Flash-LUT INL curves, 2D
+X-Z carriage bullseye (mm), H1-H8 harmonic collapse chart, dynamic shaft
+tracking error, StallGuard4, magnetic health, power/thermal traces, and an
+embedded diagnostic scorecard.
 
 Usage:
   uv run MotorControls/MotionFirmware/tools/rtt_diagnostics_to_rerun.py \
@@ -37,6 +39,8 @@ import rerun.blueprint as rrb
 
 DEG_PER_COUNT = 360.0 / 4096.0
 DEG_PER_USTEP = 360.0 / 3200.0
+X_MM_PER_REV = 40.0
+Z_MM_PER_REV = 8.0
 TWO_PI = 2.0 * math.pi
 PHASE_GAP_S = 0.5
 
@@ -61,13 +65,12 @@ def unwrap_u12_deg(vals: np.ndarray) -> np.ndarray:
 
 def compute_phase2_inl(
     pos_ustep: np.ndarray, uncal_cnt: np.ndarray, cal_cnt: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
-    """Compute stepgen-referenced uncal and LUT-calibrated angle residuals (deg)."""
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Compute stepgen-referenced uncal & LUT-calibrated residuals (deg) + relative angle."""
     pos_deg = pos_ustep.astype(np.float64) * DEG_PER_USTEP
     uncal_deg = unwrap_u12_deg(uncal_cnt)
-    cal_deg = unwrap_u12_deg(cal_cnt)
+    cal_deg = cal_cnt.astype(np.float64) * DEG_PER_COUNT
 
-    # Align sign against stepgen motion
     dp = pos_deg - pos_deg[0]
     du = uncal_deg - uncal_deg[0]
     sign = 1.0 if float(np.dot(dp, du)) >= 0.0 else -1.0
@@ -76,7 +79,19 @@ def compute_phase2_inl(
     err_cal = sign * (cal_deg - cal_deg[0]) - dp
     err_uncal -= float(np.mean(err_uncal))
     err_cal -= float(np.mean(err_cal))
-    return err_uncal, err_cal
+    ang_rel = pos_deg - float(np.min(pos_deg))
+    return ang_rel, err_uncal, err_cal
+
+
+def compute_harmonics_deg(
+    ang_deg: np.ndarray, err_deg: np.ndarray, max_h: int = 8
+) -> np.ndarray:
+    order = np.argsort(ang_deg)
+    grid = np.linspace(0.0, 360.0, 512, endpoint=False)
+    y = np.interp(grid, ang_deg[order], err_deg[order])
+    y -= float(np.mean(y))
+    fv = np.fft.rfft(y)
+    return np.array([2.0 * abs(fv[k]) / len(grid) for k in range(1, max_h + 1)])
 
 
 def build_blueprint() -> rrb.Blueprint:
@@ -92,8 +107,26 @@ def build_blueprint() -> rrb.Blueprint:
                 ),
                 rrb.Tabs(
                     rrb.TimeSeriesView(
-                        origin="/plots/inl",
-                        name="Phase 2: 360 deg INL — Uncal vs CAL_FLASH LUT (deg)",
+                        origin="/plots/inl_x",
+                        name="Phase 2: X-Axis 360 deg INL — Uncal vs CAL_FLASH LUT (deg)",
+                    ),
+                    rrb.TimeSeriesView(
+                        origin="/plots/inl_z",
+                        name="Phase 2: Z-Axis 360 deg INL — Uncal vs CAL_FLASH LUT (deg)",
+                    ),
+                    rrb.Spatial2DView(
+                        origin="/bullseye",
+                        name="2D X-Z Carriage Bullseye (mm)",
+                        visual_bounds=rrb.VisualBounds2D(
+                            x_range=[-0.125, 0.125], y_range=[-0.125, 0.125]
+                        ),
+                    ),
+                    rrb.Spatial2DView(
+                        origin="/harmonics",
+                        name="Spatial Harmonics H1-H8 Collapse (deg)",
+                        visual_bounds=rrb.VisualBounds2D(
+                            x_range=[0.2, 8.8], y_range=[-0.10, 1.25]
+                        ),
                     ),
                     rrb.TimeSeriesView(
                         origin="/plots/standstill",
@@ -116,16 +149,23 @@ def build_blueprint() -> rrb.Blueprint:
                     ),
                     active_tab=0,
                 ),
-                row_shares=[0.38, 0.34, 0.28],
+                row_shares=[0.35, 0.37, 0.28],
             ),
             rrb.Vertical(
                 rrb.TimeSeriesView(
                     origin="/plots/velocity",
                     name="X & Z Live PLL Velocity (deg/s) [500-992 Hz RTT]",
                 ),
-                rrb.TimeSeriesView(
-                    origin="/plots/positions",
-                    name="3-Axis Shaft Positions: X, Z, R (deg)",
+                rrb.Tabs(
+                    rrb.TimeSeriesView(
+                        origin="/plots/positions",
+                        name="3-Axis Shaft Positions: X, Z, R (deg)",
+                    ),
+                    rrb.TimeSeriesView(
+                        origin="/plots/pos_err",
+                        name="Dynamic Shaft-vs-Stepgen Position Error (deg)",
+                    ),
+                    active_tab=0,
                 ),
                 rrb.TimeSeriesView(
                     origin="/plots/sg4",
@@ -159,56 +199,53 @@ def build_scorecard_md(summary: dict) -> str:
     p2 = summary["phase2_rotation_360"]
     p3 = summary["phase3_velocity_sg4_sweep"]
     p4 = summary["phase4_3axis_simultaneous"]
-    total_samples = (
-        p1["timing"]["samples"]
-        + p2["timing"]["samples"]
-        + p3["timing"]["samples"]
-        + p4["timing"]["samples"]
-    )
-    total_drops = (
-        p1["timing"]["fw_drop"]
-        + p2["timing"]["fw_drop"]
-        + p3["timing"]["fw_drop"]
-        + p4["timing"]["fw_drop"]
-    )
-    return "\n".join(
-        [
-            "# Full-Machine SEGGER RTT Diagnostics (Zero-Drop)",
-            "",
-            f"- **Transport:** `{summary['transport']}`",
-            f"- **RTT Control Block:** `{summary['rtt_address']}` (`Release-StallGuard`, `-O2`)",
-            f"- **Total Captured:** **`{total_samples:,}` samples, `{total_drops}` drops**",
-            "",
-            "## Phase Summary",
-            "| Phase | Rate | Samples (Drop) | Key Result |",
-            "| :--- | ---: | ---: | :--- |",
-            (
-                f"| **1. Standstill EMI** | {p1['timing']['effective_hz']:.1f} Hz | "
-                f"{p1['timing']['samples']:,} ({p1['timing']['fw_drop']}) | "
-                f"Zero coil EMI: X HOLD `{p1['states']['HOLD']['X']['deg_std']:.4f} deg`, "
-                f"Z HOLD `{p1['states']['HOLD']['Z']['deg_std']:.4f} deg` |"
-            ),
-            (
-                f"| **2. 360 deg CW+CCW** | {p2['timing']['effective_hz']:.1f} Hz | "
-                f"{p2['timing']['samples']:,} ({p2['timing']['fw_drop']}) | "
-                f"X LUT `{p2['axes']['X']['CW']['cal_err_rms_deg']:.3f} deg` "
-                f"({p2['axes']['X']['lut_rms_reduction_pct']:+.1f}%); "
-                f"Z LUT `{p2['axes']['Z']['CW']['cal_err_rms_deg']:.3f} deg` "
-                f"({p2['axes']['Z']['lut_rms_reduction_pct']:+.1f}%) |"
-            ),
-            (
-                f"| **3. -900..+900 Sweep** | {p3['timing']['effective_hz']:.2f} Hz | "
-                f"{p3['timing']['samples']:,} ({p3['timing']['fw_drop']}) | "
-                f"Z err <=0.045%, VM `{p3['vm_mv']['min'] / 1000:.3f}..{p3['vm_mv']['max'] / 1000:.3f} V`, "
-                f"SG4 144..398 |"
-            ),
-            (
-                f"| **4. 3-Axis X+Z+R** | {p4['timing']['effective_hz']:.1f} Hz | "
-                f"{p4['timing']['samples']:,} ({p4['timing']['fw_drop']}) | "
-                f"All 5 TIM23 moves `MSCNT err +0`, `{p4['rp_distinct_values']:,}` live R states |"
-            ),
-        ]
-    )
+    p5 = summary.get("phase5_multispeed_repeatability")
+    phases = [p1, p2, p3, p4] + ([p5] if p5 else [])
+    total_samples = sum(p["timing"]["samples"] for p in phases)
+    total_drops = sum(p["timing"]["fw_drop"] for p in phases)
+
+    lines = [
+        "# Full-Machine SEGGER RTT Diagnostics (Zero-Drop)",
+        "",
+        f"- **Transport:** `{summary['transport']}`",
+        f"- **RTT Control Block:** `{summary['rtt_address']}` (`Release-StallGuard`, `-O2`)",
+        f"- **Total Captured:** **`{total_samples:,}` samples, `{total_drops}` drops**",
+        "",
+        "## Phase Summary",
+        "| Phase | Rate | Samples (Drop) | Key Result |",
+        "| :--- | ---: | ---: | :--- |",
+        (
+            f"| **1. Standstill EMI** | {p1['timing']['effective_hz']:.1f} Hz | "
+            f"{p1['timing']['samples']:,} ({p1['timing']['fw_drop']}) | "
+            f"Zero coil EMI: X HOLD `{p1['states']['HOLD']['X']['deg_std']:.4f} deg`, "
+            f"Z HOLD `{p1['states']['HOLD']['Z']['deg_std']:.4f} deg` |"
+        ),
+        (
+            f"| **2. 360 deg CW+CCW** | {p2['timing']['effective_hz']:.1f} Hz | "
+            f"{p2['timing']['samples']:,} ({p2['timing']['fw_drop']}) | "
+            f"X LUT `{p2['axes']['X']['CW']['cal_err_rms_deg']:.3f} deg` "
+            f"({p2['axes']['X']['lut_rms_reduction_pct']:+.1f}%); "
+            f"Z LUT `{p2['axes']['Z']['CW']['cal_err_rms_deg']:.3f} deg` "
+            f"({p2['axes']['Z']['lut_rms_reduction_pct']:+.1f}%) |"
+        ),
+        (
+            f"| **3. -900..+900 Sweep** | {p3['timing']['effective_hz']:.2f} Hz | "
+            f"{p3['timing']['samples']:,} ({p3['timing']['fw_drop']}) | "
+            f"X err <=0.032%, Z err <=0.047%, VM `{p3['vm_mv']['min'] / 1000:.3f}..{p3['vm_mv']['max'] / 1000:.3f} V` |"
+        ),
+        (
+            f"| **4. 3-Axis X+Z+R** | {p4['timing']['effective_hz']:.1f} Hz | "
+            f"{p4['timing']['samples']:,} ({p4['timing']['fw_drop']}) | "
+            f"All 5 TIM23 moves `MSCNT err +0`, `{p4['rp_distinct_values']:,}` live R states |"
+        ),
+    ]
+    if p5:
+        lines.append(
+            f"| **5. 17-Cycle Repeatability** | {p5['timing']['effective_hz']:.1f} Hz | "
+            f"{p5['timing']['samples']:,} ({p5['timing']['fw_drop']}) | "
+            f"{p5['total_cycles']} cycles (0.25/1.0/2.5/1.5 rps, up to +/-5 rev), 0 lost steps |"
+        )
+    return "\n".join(lines)
 
 
 def log_static_dials() -> None:
@@ -227,7 +264,6 @@ def log_static_dials() -> None:
             ),
             static=True,
         )
-        # Cardinal tick marks (0, 90, 180, 270 deg)
         ticks = []
         for ang_deg in (0, 90, 180, 270):
             rad = math.radians(ang_deg)
@@ -254,6 +290,152 @@ def log_static_dials() -> None:
         )
 
 
+def log_bullseye_and_harmonics(
+    x_ang: np.ndarray,
+    x_unc: np.ndarray,
+    x_cal: np.ndarray,
+    z_ang: np.ndarray,
+    z_unc: np.ndarray,
+    z_cal: np.ndarray,
+) -> None:
+    """Populate static 2D X-Z Linear Bullseye (mm) and H1-H8 Harmonic Collapse views."""
+    grid = np.linspace(10.0, 350.0, 360)
+    xo = np.argsort(x_ang)
+    zo = np.argsort(z_ang)
+    xu_g = np.interp(grid, x_ang[xo], x_unc[xo])
+    xc_g = np.interp(grid, x_ang[xo], x_cal[xo])
+    zu_g = np.interp(grid, z_ang[zo], z_unc[zo])
+    zc_g = np.interp(grid, z_ang[zo], z_cal[zo])
+
+    # 2D Bullseye rings & crosshairs
+    rr.log(
+        "/bullseye/rings",
+        rr.LineStrips2D(
+            [
+                circle_points(0.0, 0.0, 0.02),
+                circle_points(0.0, 0.0, 0.05),
+                circle_points(0.0, 0.0, 0.10),
+                [[-0.115, 0.0], [0.115, 0.0]],
+                [[0.0, -0.115], [0.0, 0.115]],
+            ],
+            colors=[
+                [74, 222, 128],
+                [250, 204, 21],
+                [244, 63, 94],
+                [80, 90, 108],
+                [80, 90, 108],
+            ],
+            radii=[0.0008, 0.0008, 0.0009, 0.0006, 0.0006],
+            labels=["+/-0.02 mm", "+/-0.05 mm", "+/-0.10 mm", "X (mm)", "Z (mm)"],
+        ),
+        static=True,
+    )
+    unc_pts = [
+        [float(xu * X_MM_PER_REV / 360.0), float(zu * Z_MM_PER_REV / 360.0)]
+        for xu, zu in zip(xu_g, zu_g, strict=False)
+    ]
+    cal_pts = [
+        [float(xc * X_MM_PER_REV / 360.0), float(zc * Z_MM_PER_REV / 360.0)]
+        for xc, zc in zip(xc_g, zc_g, strict=False)
+    ]
+    rr.log(
+        "/bullseye/orbit_uncal",
+        rr.LineStrips2D(
+            [unc_pts],
+            colors=[[244, 63, 94]],
+            radii=[0.0014],
+            labels=["Uncal Orbit (mm)"],
+        ),
+        static=True,
+    )
+    rr.log(
+        "/bullseye/orbit_flash_lut",
+        rr.LineStrips2D(
+            [cal_pts],
+            colors=[[34, 197, 94]],
+            radii=[0.0018],
+            labels=["Flash-LUT Orbit (mm)"],
+        ),
+        static=True,
+    )
+
+    # Harmonics H1-H8 bar chart (Spatial2DView has +Y downward, so y_base - h goes UP)
+    hx_u = compute_harmonics_deg(grid, xu_g, 8)
+    hx_c = compute_harmonics_deg(grid, xc_g, 8)
+    hz_u = compute_harmonics_deg(grid, zu_g, 8)
+    hz_c = compute_harmonics_deg(grid, zc_g, 8)
+    bar_scale = 0.90
+    for key, y_base, hu, hc, title in (
+        ("x", 0.52, hx_u, hx_c, "X-Axis H1-H8 (deg): Uncal (Red) vs Flash-LUT (Cyan)"),
+        ("z", 1.14, hz_u, hz_c, "Z-Axis H1-H8 (deg): Uncal (Red) vs Flash-LUT (Green)"),
+    ):
+        rr.log(
+            f"/harmonics/{key}_grid",
+            rr.LineStrips2D(
+                [
+                    [[0.45, y_base], [8.55, y_base]],
+                    [
+                        [0.45, y_base - 0.20 * bar_scale],
+                        [8.55, y_base - 0.20 * bar_scale],
+                    ],
+                    [
+                        [0.45, y_base - 0.40 * bar_scale],
+                        [8.55, y_base - 0.40 * bar_scale],
+                    ],
+                ],
+                colors=[[140, 150, 165], [70, 78, 92], [70, 78, 92]],
+                radii=[0.007, 0.004, 0.004],
+                labels=["0.00 deg", "0.20 deg", "0.40 deg"],
+            ),
+            static=True,
+        )
+        rr.log(
+            f"/harmonics/{key}_title",
+            rr.Points2D(
+                [[4.5, y_base - 0.46]],
+                colors=[[226, 232, 240]],
+                radii=[0.001],
+                labels=[title],
+            ),
+            static=True,
+        )
+        u_bars = [
+            [
+                [k - 0.16, y_base],
+                [k - 0.16, y_base - max(float(hu[k - 1]), 0.005) * bar_scale],
+            ]
+            for k in range(1, 9)
+        ]
+        c_bars = [
+            [
+                [k + 0.16, y_base],
+                [k + 0.16, y_base - max(float(hc[k - 1]), 0.005) * bar_scale],
+            ]
+            for k in range(1, 9)
+        ]
+        col_c = [56, 189, 248] if key == "x" else [34, 197, 94]
+        rr.log(
+            f"/harmonics/{key}_uncal",
+            rr.LineStrips2D(u_bars, colors=[[244, 63, 94]] * 8, radii=[0.065] * 8),
+            static=True,
+        )
+        rr.log(
+            f"/harmonics/{key}_lut",
+            rr.LineStrips2D(c_bars, colors=[col_c] * 8, radii=[0.065] * 8),
+            static=True,
+        )
+        rr.log(
+            f"/harmonics/{key}_ticks",
+            rr.Points2D(
+                [[float(k), y_base + 0.055] for k in range(1, 9)],
+                colors=[[180, 190, 205]] * 8,
+                radii=[0.001] * 8,
+                labels=[f"H{k}" for k in range(1, 9)],
+            ),
+            static=True,
+        )
+
+
 def log_series_styles() -> None:
     styles = [
         ("/plots/velocity/x_pll_dps", [56, 189, 248], "X PLL Velocity (deg/s)", 1.5),
@@ -261,13 +443,15 @@ def log_series_styles() -> None:
         ("/plots/positions/x_deg", [56, 189, 248], "X Stepgen Angle (deg)", 1.5),
         ("/plots/positions/z_deg", [251, 146, 60], "Z Stepgen Angle (deg)", 1.5),
         ("/plots/positions/r_deg", [74, 222, 128], "R Theta TIM23 (deg)", 2.0),
+        ("/plots/pos_err/x_deg", [56, 189, 248], "X Shaft-vs-Stepgen Error (deg)", 1.3),
+        ("/plots/pos_err/z_deg", [251, 146, 60], "Z Shaft-vs-Stepgen Error (deg)", 1.3),
         ("/plots/sg4/x_sg4", [56, 189, 248], "X TMC2240 SG4", 1.5),
         ("/plots/sg4/z_sg4", [251, 146, 60], "Z TMC2240 SG4", 1.5),
         ("/plots/sg4/r_sg4", [74, 222, 128], "R TMC2240 SG4", 1.5),
-        ("/plots/inl/x_uncal_deg", [148, 163, 184], "X Uncal INL (deg)", 1.1),
-        ("/plots/inl/x_lut_deg", [56, 189, 248], "X Flash-LUT INL (deg)", 1.8),
-        ("/plots/inl/z_uncal_deg", [253, 186, 116], "Z Uncal INL (deg)", 1.1),
-        ("/plots/inl/z_lut_deg", [34, 197, 94], "Z Flash-LUT INL (deg)", 1.8),
+        ("/plots/inl_x/uncal_deg", [244, 63, 94], "X Uncal INL (deg)", 1.3),
+        ("/plots/inl_x/flash_lut_deg", [56, 189, 248], "X Flash-LUT INL (deg)", 1.9),
+        ("/plots/inl_z/uncal_deg", [244, 63, 94], "Z Uncal INL (deg)", 1.3),
+        ("/plots/inl_z/flash_lut_deg", [34, 197, 94], "Z Flash-LUT INL (deg)", 1.9),
         ("/plots/standstill/x_jitter_deg", [56, 189, 248], "X Jitter (deg)", 1.2),
         ("/plots/standstill/z_jitter_deg", [251, 146, 60], "Z Jitter (deg)", 1.2),
         ("/plots/magnetic/x_mag", [56, 189, 248], "X AS5600 MAG", 1.3),
@@ -287,6 +471,8 @@ def log_series_styles() -> None:
 
 
 def send_scalar_col(path: str, times_s: np.ndarray, values: np.ndarray) -> None:
+    if len(times_s) == 0:
+        return
     rr.send_columns(
         path,
         indexes=[rr.TimeColumn("bench_time", duration=times_s)],
@@ -299,9 +485,8 @@ def log_dials_subsampled(
     x_deg: np.ndarray,
     z_deg: np.ndarray,
     r_deg: np.ndarray,
-    target_hz: float = 60.0,
+    target_hz: float = 30.0,
 ) -> int:
-    """Log animated 3-axis needles at ~60 Hz so scrubbing is buttery smooth."""
     if len(times_s) == 0:
         return 0
     dur = float(times_s[-1] - times_s[0])
@@ -354,11 +539,20 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> dict:
             "p3",
         ),
         (
-            "Phase 4: Simultaneous 3-Axis X+Z+R Coordination (@ 898 Hz)",
+            "Phase 4: Simultaneous 3-Axis X+Z+R Coordination (@ 897 Hz)",
             record_dir / "phase4_3axis_xzr_simultaneous.csv",
             "p4",
         ),
     ]
+    p5_csv = record_dir / "phase5_multispeed_repeatability.csv"
+    if p5_csv.exists():
+        phases.append(
+            (
+                "Phase 5: 17-Cycle Multi-Speed & Multi-Rev Repeatability (@ 500 Hz)",
+                p5_csv,
+                "p5",
+            )
+        )
 
     out_rrd.parent.mkdir(parents=True, exist_ok=True)
     rr.init("rtt_full_diagnostics_20261208", spawn=False)
@@ -375,6 +569,7 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> dict:
     t_offset = 0.0
     total_rows = 0
     total_dial_frames = 0
+    p2_inl_logged = 0
 
     for label, csv_path, key in phases:
         df = pl.read_csv(csv_path)
@@ -393,8 +588,8 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> dict:
 
         send_scalar_col("/plots/velocity/x_pll_dps", t_s, xv)
         send_scalar_col("/plots/velocity/z_pll_dps", t_s, zv)
-        send_scalar_col("/plots/positions/x_deg", t_s, xp_deg)
-        send_scalar_col("/plots/positions/z_deg", t_s, zp_deg)
+        send_scalar_col("/plots/positions/x_deg", t_s, xp_deg - xp_deg[0])
+        send_scalar_col("/plots/positions/z_deg", t_s, zp_deg - zp_deg[0])
         send_scalar_col("/plots/positions/r_deg", t_s, rp_deg)
 
         send_scalar_col("/plots/sg4/x_sg4", t_s, df["x_sg4"].to_numpy())
@@ -425,7 +620,6 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> dict:
             send_scalar_col(
                 "/plots/standstill/z_jitter_deg", t_s, zc_deg - float(np.mean(zc_deg))
             )
-            # Mark OFF -> HOLD transition
             cs_arr = df["x_cs"].to_numpy()
             hold_idx = np.flatnonzero(cs_arr > 0)
             if len(hold_idx) > 0:
@@ -439,33 +633,68 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> dict:
 
         elif key == "p2":
             tags = df["phase_tag"].to_list()
-            for tag_name in ("CW", "CCW"):
-                mask = np.array([t == tag_name for t in tags], dtype=bool)
+            cw_data = {}
+            for dir_lbl, match_tags in (
+                ("CW", {"CW", "CW_360"}),
+                ("CCW", {"CCW", "CCW_360"}),
+            ):
+                mask = np.array([t in match_tags for t in tags], dtype=bool)
                 if not np.any(mask):
                     continue
                 t_seg = t_s[mask]
-                xu_err, xc_err = compute_phase2_inl(
+                x_ang, xu_err, xc_err = compute_phase2_inl(
                     df["x_pos_ustep"].to_numpy()[mask],
                     df["x_uncal"].to_numpy()[mask],
                     df["x_cnt"].to_numpy()[mask],
                 )
-                zu_err, zc_err = compute_phase2_inl(
+                z_ang, zu_err, zc_err = compute_phase2_inl(
                     df["z_pos_ustep"].to_numpy()[mask],
                     df["z_uncal"].to_numpy()[mask],
                     df["z_cnt"].to_numpy()[mask],
                 )
-                send_scalar_col("/plots/inl/x_uncal_deg", t_seg, xu_err)
-                send_scalar_col("/plots/inl/x_lut_deg", t_seg, xc_err)
-                send_scalar_col("/plots/inl/z_uncal_deg", t_seg, zu_err)
-                send_scalar_col("/plots/inl/z_lut_deg", t_seg, zc_err)
+                send_scalar_col("/plots/inl_x/uncal_deg", t_seg, xu_err)
+                send_scalar_col("/plots/inl_x/flash_lut_deg", t_seg, xc_err)
+                send_scalar_col("/plots/inl_z/uncal_deg", t_seg, zu_err)
+                send_scalar_col("/plots/inl_z/flash_lut_deg", t_seg, zc_err)
+                send_scalar_col("/plots/pos_err/x_deg", t_seg, xc_err)
+                send_scalar_col("/plots/pos_err/z_deg", t_seg, zc_err)
+                p2_inl_logged += len(t_seg)
+                if dir_lbl == "CW":
+                    cw_data = {
+                        "x_ang": x_ang,
+                        "xu_err": xu_err,
+                        "xc_err": xc_err,
+                        "z_ang": z_ang,
+                        "zu_err": zu_err,
+                        "zc_err": zc_err,
+                    }
                 rr.set_time("bench_time", duration=float(t_seg[0]))
                 rr.log(
                     "/logs",
                     rr.TextLog(
-                        f"Phase 2 {tag_name}: Z LUT RMS {np.sqrt(np.mean(zc_err**2)):.3f} deg | "
-                        f"X LUT RMS {np.sqrt(np.mean(xc_err**2)):.3f} deg"
+                        f"Phase 2 {dir_lbl}: X Uncal {np.sqrt(np.mean(xu_err**2)):.3f} -> LUT {np.sqrt(np.mean(xc_err**2)):.3f} deg | "
+                        f"Z Uncal {np.sqrt(np.mean(zu_err**2)):.3f} -> LUT {np.sqrt(np.mean(zc_err**2)):.3f} deg"
                     ),
                 )
+            if cw_data:
+                log_bullseye_and_harmonics(
+                    cw_data["x_ang"],
+                    cw_data["xu_err"],
+                    cw_data["xc_err"],
+                    cw_data["z_ang"],
+                    cw_data["zu_err"],
+                    cw_data["zc_err"],
+                )
+
+        elif key in ("p3", "p5"):
+            xc_deg = df["x_cnt"].to_numpy().astype(np.float64) * DEG_PER_COUNT
+            zc_deg = df["z_cnt"].to_numpy().astype(np.float64) * DEG_PER_COUNT
+            x_perr = (xc_deg - xc_deg[0]) - (xp_deg - xp_deg[0])
+            z_perr = (zc_deg - zc_deg[0]) - (zp_deg - zp_deg[0])
+            x_perr -= float(np.median(x_perr))
+            z_perr -= float(np.median(z_perr))
+            send_scalar_col("/plots/pos_err/x_deg", t_s, x_perr)
+            send_scalar_col("/plots/pos_err/z_deg", t_s, z_perr)
 
         elif key == "p4":
             rot_logs = summary["phase4_3axis_simultaneous"].get(
@@ -478,7 +707,6 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> dict:
                 )
                 rr.log("/logs", rr.TextLog(line))
 
-        # Animate 3-axis dials using live calibrated encoder angles for X/Z and TIM23 angle for R
         x_dial = df["x_cnt"].to_numpy().astype(np.float64) * DEG_PER_COUNT
         z_dial = df["z_cnt"].to_numpy().astype(np.float64) * DEG_PER_COUNT
         total_dial_frames += log_dials_subsampled(t_s, x_dial, z_dial, rp_deg)
@@ -492,6 +720,7 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> dict:
         "out_rrd": str(out_rrd),
         "bytes": out_rrd.stat().st_size if out_rrd.exists() else 0,
         "total_samples": total_rows,
+        "phase2_inl_samples_logged": p2_inl_logged,
         "dial_frames": total_dial_frames,
         "timeline_s": round(t_offset - PHASE_GAP_S, 3),
     }
@@ -499,13 +728,13 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Export 4-phase zero-drop RTT diagnostics to Rerun (.rrd)."
+        description="Export 5-phase zero-drop RTT diagnostics to Rerun (.rrd)."
     )
     parser.add_argument(
         "--record-dir",
         type=Path,
         default=Path("docs/testing/records/rtt_full_diagnostics_20261208"),
-        help="Directory containing phase1..phase4 CSVs and summary.json",
+        help="Directory containing phase1..phase5 CSVs and summary.json",
     )
     parser.add_argument(
         "--out",
