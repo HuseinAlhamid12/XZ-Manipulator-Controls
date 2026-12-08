@@ -554,28 +554,43 @@ def _draw_subplot(
     ymin: float,
     ymax: float,
     xlabel: str = "",
+    xticks: list[float] | None = None,
 ) -> None:
     x0, y0, w, h = box
     cv2.rectangle(img, (x0, y0), (x0 + w, y0 + h), PANEL_BG, -1)
 
-    for xt in _nice_ticks(xmin, xmax, 9):
+    xt_list = xticks if xticks is not None else _nice_ticks(xmin, xmax, 9)
+    for xt in xt_list:
         px = round(x0 + ((xt - xmin) / max(xmax - xmin, 1e-6)) * w)
         cv2.line(img, (px, y0), (px, y0 + h), GRID, 1)
         if xlabel:
-            lbl = f"{xt:.1f}" if abs(xmax - xmin) <= 5.0 else f"{xt:.0f}"
-            _draw_text(img, lbl, (px - 12, y0 + h + 18), 0.42, TEXT_MUTED)
+            xt_clean = 0.0 if abs(xt) < 1e-6 else xt
+            lbl = (
+                f"{xt_clean:.1f}"
+                if (xticks is None and abs(xmax - xmin) <= 5.0)
+                else f"{xt_clean:.0f}"
+            )
+            (tw, _), _ = cv2.getTextSize(lbl, cv2.FONT_HERSHEY_SIMPLEX, 0.42, 1)
+            _draw_text(img, lbl, (px - tw // 2, y0 + h + 18), 0.42, TEXT_MUTED)
 
     for yt in _nice_ticks(ymin, ymax, 5):
-        py = round(y0 + h - ((yt - ymin) / max(ymax - ymin, 1e-6)) * h)
+        yt_clean = 0.0 if abs(yt) < 1e-6 else yt
+        py = round(y0 + h - ((yt_clean - ymin) / max(ymax - ymin, 1e-6)) * h)
         cv2.line(img, (x0, py), (x0 + w, py), GRID, 1)
-        lbl = f"{yt:.0f}" if abs(yt) >= 10 or yt == 0 else f"{yt:.2f}"
-        _draw_text(img, lbl, (x0 - 56, py + 4), 0.40, TEXT_MUTED)
+        lbl = (
+            f"{yt_clean:.0f}"
+            if abs(yt_clean) >= 10 or yt_clean == 0
+            else f"{yt_clean:.2f}"
+        )
+        (tw, _), _ = cv2.getTextSize(lbl, cv2.FONT_HERSHEY_SIMPLEX, 0.40, 1)
+        _draw_text(img, lbl, (x0 - 10 - tw, py + 4), 0.40, TEXT_MUTED)
 
     cv2.rectangle(img, (x0, y0), (x0 + w, y0 + h), BORDER, 1)
     _draw_text(img, title, (x0 + 8, y0 - 8), 0.50, TEXT_DARK, 1)
-    _draw_text(img, ylabel, (12, y0 + h // 2), 0.44, TEXT_DARK, 1)
+    _draw_text(img, ylabel, (12, y0 + h // 2 + 4), 0.44, TEXT_DARK, 1)
     if xlabel:
-        _draw_text(img, xlabel, (x0 + w // 2 - 45, y0 + h + 38), 0.48, TEXT_DARK, 1)
+        (ew, _), _ = cv2.getTextSize(xlabel, cv2.FONT_HERSHEY_SIMPLEX, 0.48, 1)
+        _draw_text(img, xlabel, (x0 + (w - ew) // 2, y0 + h + 38), 0.48, TEXT_DARK, 1)
 
 
 def _split_contiguous(rows: list[dict], max_gap_s: float = 0.25) -> list[list[dict]]:
@@ -647,7 +662,7 @@ def render_movement_overview(
     def norm_t(t_val: float) -> float:
         return t_val - t0
 
-    margin_l, margin_r = 95, 45
+    margin_l, margin_r = 152, 45
     pw = W - margin_l - margin_r
 
     boxes = [
@@ -779,7 +794,7 @@ def render_movement_overview(
             )[0][0]
             cv2.circle(img, (int(sg_pt[0]), int(sg_pt[1])), 5, RED, -1, cv2.LINE_AA)
             y_off = -18 if (k % 2 == 0) else 22
-            x_off = -62 if (sp["end"] == "MIN") else 6
+            x_off = -86 if (sp["end"] == "MIN") else 8
             _draw_text(
                 img,
                 f"{sp['end']} SG={sp['sg4']}",
@@ -838,10 +853,17 @@ def render_movement_overview(
         r_ang = [r["ang_deg"] for r in rot_st]
         amin = min(r_ang + [r["actual_deg"] for r in rot_mv] + [-360.0]) - 25.0
         amax = max(r_ang + [r["actual_deg"] for r in rot_mv] + [360.0]) + 35.0
+        n_rot = len(rot_mv)
+        n_zero_rot = sum(1 for rm in rot_mv if rm["phase_err_mscnt"] == 0)
+        rot_err_note = (
+            f"green = 0.0000 deg ({n_zero_rot}/{n_rot} moves)"
+            if n_zero_rot == n_rot
+            else f"green = 0.0000 deg ({n_zero_rot}/{n_rot} immediate); red = Step 1 MicroPlyer settling"
+        )
         _draw_subplot(
             img,
             rot_box,
-            "Rotation Motor (Theta / MOTOR2_1, TMC2240 #2) - Angle (deg, blue) & Verified MSCNT Checkpoints (green dots, 0.0000 deg phase err)",
+            f"Rotation Motor (Theta / MOTOR2_1, TMC2240 #2) - Angle (deg, blue) & MSCNT Checkpoints ({rot_err_note})",
             "Angle (deg)",
             0.0,
             t_end,
@@ -860,7 +882,7 @@ def render_movement_overview(
                 2,
                 cv2.LINE_AA,
             )
-        for k, rm in enumerate(rot_mv):
+        for rm in rot_mv:
             pt = _map_xy(
                 [norm_t(rm["t_s"])],
                 [rm["actual_deg"]],
@@ -872,19 +894,19 @@ def render_movement_overview(
             )[0][0]
             col = GREEN if rm["phase_err_mscnt"] == 0 else RED
             cv2.circle(img, (int(pt[0]), int(pt[1])), 5, col, -1, cv2.LINE_AA)
-            if abs(rm["actual_deg"]) in (45.0, 90.0, 180.0, 360.0):
-                y_off = -10 if (k % 2 == 0) else 16
+            if abs(rm["actual_deg"]) >= 359.5:
+                lbl = f"{rm['actual_deg']:+.0f} deg"
+                (tw, _), _ = cv2.getTextSize(lbl, cv2.FONT_HERSHEY_SIMPLEX, 0.40, 1)
+                tx = int(pt[0]) - tw - 10
+                ty = int(pt[1]) + 4
                 _draw_text(
                     img,
-                    f"{rm['actual_deg']:+.0f}d",
+                    lbl,
                     (
-                        int(pt[0]) - 14,
-                        max(
-                            rot_box[1] + 14,
-                            min(rot_box[1] + rot_box[3] - 6, int(pt[1]) + y_off),
-                        ),
+                        max(rot_box[0] + 6, tx),
+                        max(rot_box[1] + 15, min(rot_box[1] + rot_box[3] - 6, ty)),
                     ),
-                    0.37,
+                    0.40,
                     TEXT_DARK,
                 )
 
@@ -897,11 +919,12 @@ def render_movement_overview(
         ("0.72x Drop Threshold / Stall", RED),
         ("SG4 4Hz (move/cycle)", (150, 158, 168)),
     ]
-    lx = 95
+    lx = margin_l
     for label, col in legend_items:
         cv2.line(img, (lx, ly), (lx + 24, ly), col, 3, cv2.LINE_AA)
         _draw_text(img, label, (lx + 30, ly + 4), 0.45, TEXT_DARK)
-        lx += 270
+        (lw, _), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
+        lx += 30 + lw + 34
 
     cv2.imwrite(str(out_path), img)
 
@@ -936,49 +959,52 @@ def render_rotation_precision_plot(rot_moves: list[dict], out_path: Path) -> Non
     quant_err = [r["quant_err_deg"] for r in rot_moves]
     phase_err = [r["phase_err_deg"] for r in rot_moves]
 
-    box_top = (95, 110, W - 140, 340)
-    box_bot = (95, 515, W - 140, 300)
+    margin_l = 152
+    box_top = (margin_l, 110, W - margin_l - 45, 340)
+    box_bot = (margin_l, 515, W - margin_l - 45, 300)
+    step_ticks = [float(x) for x in xs]
 
     _draw_subplot(
         img,
         box_top,
-        "Commanded Target Angle vs. Discrete Microstep Angle across 17-Point Precision Sweep (-360 deg .. +360 deg)",
+        f"Commanded Target Angle vs. Discrete Microstep Angle across {n}-Point Precision Sweep (-360 deg .. +360 deg)",
         "Angle (deg)",
         0.5,
         n + 0.5,
-        -400.0,
-        420.0,
+        -430.0,
+        430.0,
+        xticks=step_ticks,
     )
-    z_top = _map_xy([0.5, n + 0.5], [0.0, 0.0], box_top, 0.5, n + 0.5, -400.0, 420.0)
+    z_top = _map_xy([0.5, n + 0.5], [0.0, 0.0], box_top, 0.5, n + 0.5, -430.0, 430.0)
     cv2.polylines(img, [z_top], False, (200, 205, 212), 1)
 
-    pts_cmd = _map_xy(
-        [float(x) for x in xs], cmd_deg, box_top, 0.5, n + 0.5, -400.0, 420.0
-    )
-    pts_act = _map_xy(
-        [float(x) for x in xs], act_deg, box_top, 0.5, n + 0.5, -400.0, 420.0
-    )
+    pts_cmd = _map_xy(step_ticks, cmd_deg, box_top, 0.5, n + 0.5, -430.0, 430.0)
+    pts_act = _map_xy(step_ticks, act_deg, box_top, 0.5, n + 0.5, -430.0, 430.0)
     cv2.polylines(img, [pts_cmd], False, ORANGE, 1, cv2.LINE_AA)
     cv2.polylines(img, [pts_act], False, BLUE, 2, cv2.LINE_AA)
 
     for i, r in enumerate(rot_moves):
         pt = pts_act[i][0]
         cv2.circle(img, (int(pt[0]), int(pt[1])), 5, BLUE, -1, cv2.LINE_AA)
-        y_off = -12 if (i % 2 == 0) else 18
-        _draw_text(
-            img,
-            f"{r['actual_deg']:+.2f}d",
-            (
-                int(pt[0]) - 24,
-                max(
-                    box_top[1] + 15,
-                    min(box_top[1] + box_top[3] - 8, int(pt[1]) + y_off),
-                ),
-            ),
-            0.37,
-            TEXT_DARK,
+        lbl = f"{r['actual_deg']:+.2f}d"
+        (tw, _), _ = cv2.getTextSize(lbl, cv2.FONT_HERSHEY_SIMPLEX, 0.37, 1)
+        if r["actual_deg"] <= -300.0:
+            y_off = 20
+        elif r["actual_deg"] >= 300.0:
+            y_off = -12
+        else:
+            y_off = -12 if (i % 2 == 0) else 18
+        tx = max(
+            box_top[0] + 4,
+            min(box_top[0] + box_top[2] - tw - 4, int(pt[0]) - tw // 2),
         )
+        ty = max(
+            box_top[1] + 15,
+            min(box_top[1] + box_top[3] - 6, int(pt[1]) + y_off),
+        )
+        _draw_text(img, lbl, (tx, ty), 0.37, TEXT_DARK)
 
+    bot_ymin, bot_ymax = -0.14, 0.12
     _draw_subplot(
         img,
         box_bot,
@@ -986,16 +1012,25 @@ def render_rotation_precision_plot(rot_moves: list[dict], out_path: Path) -> Non
         "Error (deg)",
         0.5,
         n + 0.5,
-        -0.12,
-        0.12,
-        xlabel="Rotation Precision Test Step Index (1..17)",
+        bot_ymin,
+        bot_ymax,
+        xlabel=f"Rotation Precision Test Step Index (1..{n})",
+        xticks=step_ticks,
     )
-    z_bot = _map_xy([0.5, n + 0.5], [0.0, 0.0], box_bot, 0.5, n + 0.5, -0.12, 0.12)
+    z_bot = _map_xy(
+        [0.5, n + 0.5], [0.0, 0.0], box_bot, 0.5, n + 0.5, bot_ymin, bot_ymax
+    )
     cv2.polylines(img, [z_bot], False, (195, 200, 208), 1)
     # Half-microstep quantization envelope (+/- 0.05625 deg)
     for q_bound in (-0.05625, 0.05625):
         qb_pts = _map_xy(
-            [0.5, n + 0.5], [q_bound, q_bound], box_bot, 0.5, n + 0.5, -0.12, 0.12
+            [0.5, n + 0.5],
+            [q_bound, q_bound],
+            box_bot,
+            0.5,
+            n + 0.5,
+            bot_ymin,
+            bot_ymax,
         )
         for xx in range(int(qb_pts[0][0][0]), int(qb_pts[1][0][0]), 10):
             cv2.line(
@@ -1006,12 +1041,8 @@ def render_rotation_precision_plot(rot_moves: list[dict], out_path: Path) -> Non
                 1,
             )
 
-    pts_q = _map_xy(
-        [float(x) for x in xs], quant_err, box_bot, 0.5, n + 0.5, -0.12, 0.12
-    )
-    pts_p = _map_xy(
-        [float(x) for x in xs], phase_err, box_bot, 0.5, n + 0.5, -0.12, 0.12
-    )
+    pts_q = _map_xy(step_ticks, quant_err, box_bot, 0.5, n + 0.5, bot_ymin, bot_ymax)
+    pts_p = _map_xy(step_ticks, phase_err, box_bot, 0.5, n + 0.5, bot_ymin, bot_ymax)
     cv2.polylines(img, [pts_q], False, ORANGE, 2, cv2.LINE_AA)
     cv2.polylines(img, [pts_p], False, GREEN, 2, cv2.LINE_AA)
 
@@ -1019,25 +1050,41 @@ def render_rotation_precision_plot(rot_moves: list[dict], out_path: Path) -> Non
         pq = pts_q[i][0]
         pp = pts_p[i][0]
         cv2.circle(img, (int(pq[0]), int(pq[1])), 4, ORANGE, -1, cv2.LINE_AA)
-        cv2.circle(img, (int(pp[0]), int(pp[1])), 5, GREEN, -1, cv2.LINE_AA)
+        dot_col = GREEN if r["phase_err_mscnt"] == 0 else RED
+        cv2.circle(img, (int(pp[0]), int(pp[1])), 5, dot_col, -1, cv2.LINE_AA)
+        mlbl = f"MSCNT={r['mscnt_end']}"
+        (mw, _), _ = cv2.getTextSize(mlbl, cv2.FONT_HERSHEY_SIMPLEX, 0.35, 1)
         _draw_text(
             img,
-            f"MSCNT={r['mscnt_end']}",
-            (int(pp[0]) - 28, box_bot[1] + box_bot[3] - 14 - (i % 2) * 16),
+            mlbl,
+            (int(pp[0]) - mw // 2, box_bot[1] + box_bot[3] - 12 - (i % 2) * 16),
             0.35,
             TEXT_MUTED,
         )
+        if r["phase_err_mscnt"] != 0:
+            note = (
+                f"Step {i + 1}: {r['phase_err_deg']:+.4f} deg "
+                f"(MicroPlyer mid-interp; settled to 0.0000 deg before Step {i + 2})"
+            )
+            _draw_text(img, note, (int(pp[0]) + 12, int(pp[1]) + 4), 0.38, RED, 1)
 
-    ly = H - 36
-    lx = 95
+    n_zero = sum(1 for r in rot_moves if r["phase_err_mscnt"] == 0)
+    phase_legend = (
+        f"TMC2240 MSCNT Phase Error (0.0000 deg, all {n_zero}/{n} moves)"
+        if n_zero == n
+        else f"TMC2240 MSCNT Phase Error ({n_zero}/{n} immediate 0.0000 deg; red = Step 1 MicroPlyer settling)"
+    )
+    ly = H - 34
+    lx = margin_l
     for lbl, col in [
         ("Actual Discrete Angle (deg)", BLUE),
         ("Step Quantization Residual (actual - cmd)", ORANGE),
-        ("TMC2240 MSCNT Electrical Phase Error (0.0000 deg across all moves)", GREEN),
+        (phase_legend, GREEN),
     ]:
-        cv2.line(img, (lx, ly), (lx + 26, ly), col, 3, cv2.LINE_AA)
-        _draw_text(img, lbl, (lx + 34, ly + 5), 0.46, TEXT_DARK)
-        lx += 490
+        cv2.line(img, (lx, ly), (lx + 24, ly), col, 3, cv2.LINE_AA)
+        _draw_text(img, lbl, (lx + 30, ly + 5), 0.44, TEXT_DARK)
+        (lw, _), _ = cv2.getTextSize(lbl, cv2.FONT_HERSHEY_SIMPLEX, 0.44, 1)
+        lx += 30 + lw + 36
 
     cv2.imwrite(str(out_path), img)
 

@@ -89,9 +89,14 @@ rows = repmat(struct( ...
 valid = false(nTrials, 1);
 
 fig = figure("Visible", "off", "Color", "w", "Position", [100 100 1100 720]);
+try
+    theme(fig, "light");
+catch
+end
 tiledlayout(fig, 2, 1, "TileSpacing", "compact", "Padding", "compact");
 axTime = nexttile; hold(axTime, "on"); grid(axTime, "on");
 axSpec = nexttile; hold(axSpec, "on"); grid(axSpec, "on");
+set([axTime, axSpec], "Color", "w", "XColor", [0.15 0.15 0.15], "YColor", [0.15 0.15 0.15], "GridColor", [0.8 0.8 0.8], "GridAlpha", 0.5);
 
 for k = 1:nTrials
     res = resultList{k};
@@ -183,17 +188,19 @@ if isempty(rows)
     error("analyze_as5600_noise:NoData", "No valid completed enc_noise captures in %s", eventsPath);
 end
 
-xlabel(axTime, "Time (ms)");
-ylabel(axTime, "Zero-Mean Angle (counts)");
-title(axTime, "AS5600 Stationary Noise Time Series");
-legend(axTime, "Location", "best");
+xlabel(axTime, "Time (ms)", "Color", [0.1 0.1 0.1]);
+ylabel(axTime, "Zero-Mean Angle (counts)", "Color", [0.1 0.1 0.1]);
+title(axTime, "AS5600 Stationary Noise Time Series", "Color", [0.1 0.1 0.1]);
+lg1 = legend(axTime, "Location", "best");
+set(lg1, "Color", "w", "TextColor", [0.1 0.1 0.1], "EdgeColor", [0.75 0.75 0.75]);
 
-xlabel(axSpec, "Frequency (Hz)");
-ylabel(axSpec, "Single-Sided Amplitude (counts)");
-title(axSpec, "AS5600 Noise Spectrum (Hann FFT)");
-legend(axSpec, "Location", "best");
+xlabel(axSpec, "Frequency (Hz)", "Color", [0.1 0.1 0.1]);
+ylabel(axSpec, "Single-Sided Amplitude (counts)", "Color", [0.1 0.1 0.1]);
+title(axSpec, "AS5600 Noise Spectrum (Hann FFT)", "Color", [0.1 0.1 0.1]);
+lg2 = legend(axSpec, "Location", "best");
+set(lg2, "Color", "w", "TextColor", [0.1 0.1 0.1], "EdgeColor", [0.75 0.75 0.75]);
 
-exportgraphics(fig, fullfile(outDir, "as5600_noise_fft.png"), "Resolution", 200);
+exportgraphics(fig, fullfile(outDir, "as5600_noise_fft.png"), "Resolution", 200, "BackgroundColor", "white");
 close(fig);
 
 T = struct2table(rows);
