@@ -20,7 +20,10 @@ separate from host testing and target compilation; see
 | Location | Purpose |
 | --- | --- |
 | `include\as5600.h`, `src\as5600.c` | Portable sensor protocol and checked API |
-| `ports\stm32_hal` | STM32H7/F4 HAL adapter; synchronous memory transfers |
+| `include\as5600_lut.h`, `src\as5600_lut.c` | 256-bin Q4 CW+CCW Fourier linearization LUT, circular mean, and IEEE CRC32 |
+| `include\as5600_lut_store.h`, `src\as5600_lut_store.c` | Hardware-abstracted append-only dual-axis Flash LUT persistence (1088 B = 34×32 B flashwords; `motion_diagnostics` boots `Flash > Stage 3 default > identity`, `stallguard_cli` boots `Flash > identity`) |
+| `include\as5600_observer.h`, `src\as5600_observer.c` | Critically damped 2nd-order z-domain PLL angle/velocity observer with optional `a_ff` |
+| `ports\stm32_hal` | STM32H7/F4 HAL I2C adapter (sync + pointer-cached concurrent dual-bus IT reads) & STM32H7 Sector 3 Flash backend |
 | `ports\cmsis_rtos2` | Caller-owned mutex, ownership checks, tick conversion |
 | `examples\nucleo_f446re` | Legacy NUCLEO-F446RE bare-metal and CMSIS-FreeRTOS binding/polling examples |
 | `tests` | Exhaustive, fault-injection, threaded, actual FreeRTOS/QEMU and target-compile checks |
@@ -33,9 +36,11 @@ propagation, and verify readback. Initialization does not overwrite the
 sensor's existing or OTP-loaded configuration.
 
 **There is no OTP/burn API, arbitrary register-write API, automatic retry,
-automatic bus-reset sequence, DMA API, or ISR-mode transfer API.** Permanent
-programming needs a separate controlled manufacturing procedure. This is an
-AS5600 driver, not an AS5600L driver.
+automatic bus-reset sequence, or DMA API.** Permanent programming needs a
+separate controlled manufacturing procedure. The STM32 HAL port provides both
+blocking transfers and an opt-in pointer-cached concurrent dual-bus IT read
+helper (`as5600_stm32_hal_read_raw_dual_concurrent`). This is an AS5600 driver,
+not an AS5600L driver.
 
 ## Standalone Board Setup (NUCLEO-F446RE Example)
 

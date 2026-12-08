@@ -112,8 +112,20 @@ uv run --with numpy --with matplotlib python MotorControls/MotionFirmware/tools/
   - PLL `20 Hz` without `a_ff`: `-27.76°/s` (`-3.084 mm/s`) steady-state accel-plateau lag (`24.04°/s` RMS).
   - PLL `20 Hz` with commanded `a_ff`: **`+0.029°/s` (`+0.0032 mm/s`, ~973× lag reduction)**, `0.867°/s` RMS (`0.096 mm/s`) vs. Raw FD `52.20°/s` RMS (`5.80 mm/s`).
 
----
+### 3.3 Interactive Rerun Offline Replay (`as5600_cal_before_after_20261208.rrd`)
+An offline before-vs-after replay comparing raw Stage 3 measurements against the `H=6` LUT applied to the same sweep (with embedded `/provenance` Markdown metadata including held-out 50/50 CV numbers) plus 1,000 real 1 kHz standstill samples (Raw FD vs 20 Hz PLL):
 
+```powershell
+# Regenerate from Stage 3 CSV + 1 kHz JSONL:
+uv run MotorControls\MotionFirmware\tools\as5600_cal_to_rerun.py `
+  --record-dir docs\testing\records\as5600_x_fixed_enclosure_20261208 `
+  --out docs\testing\records\as5600_x_fixed_enclosure_20261208\as5600_cal_before_after_20261208.rrd
+
+# Open in Rerun viewer:
+uv run --with rerun-sdk==0.39.0 rerun docs\testing\records\as5600_x_fixed_enclosure_20261208\as5600_cal_before_after_20261208.rrd
+```
+
+---
 ## 4. Hardware-Pending Verification Checklist
 
 The following items are implemented, host-tested (mock HAL), and cross-compiled for STM32H723, and remain to be measured on physical hardware once the Octopus Pro bench is connected:
@@ -122,3 +134,4 @@ The following items are implemented, host-tested (mock HAL), and cross-compiled 
 2. **Concurrent `I2C1` + `I2C4` EV/ER IRQ timing & actual wall-clock latency:** Measure real dual-axis read duration via DWT `CYCCNT` / `encoder_rate` (note: `read_raw_dual_concurrent` overlaps the two buses in parallel while polling for completion in the foreground; it does not yet yield CPU time during the transfer, and true latency gain depends on HAL setup overhead vs. wire airtime).
 3. **Prefetch vs. `encoder_sampler_poll` cadence & timeout abort recovery:** Confirm zero duplicate reads under `x_due || z_due` phase-locked gating (`last_poll_us = poll_now - 2000U`), and confirm `HAL_I2C_Master_Abort_IT` cleanly recovers without latching `HAL_BUSY` if an I²C bus glitch occurs.
 4. **On-target LUT verification sweep:** Re-run `phase1a_rotation_360` with `AS5600_STAGE3_LUT_X/Z` active and verify empirical post-LUT INL matches the `~0.20°` P2P offline simulation.
+5. **On-target `cal_lut` sweep & STM32H7 Flash Sector 3 persistence:** Run `cal_lut x 6` / `cal_lut z 6` in `stallguard_cli`, verify `lut_status` shows a valid append-only slot in `CAL_FLASH` (`0x08060000`, 128 KB), power-cycle the board, and verify both profiles load the saved LUT from Flash (`motion_diagnostics`: `Flash > Stage 3 default > identity`, `stallguard_cli`: `Flash > identity`, zero ECC errors).

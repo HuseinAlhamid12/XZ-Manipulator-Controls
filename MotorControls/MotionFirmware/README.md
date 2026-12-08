@@ -62,7 +62,7 @@ cmake --build --preset Debug-UsbCdc
 
 ## 3. Bootloader Backup/Restore, Flashing & Real-Time Telemetry
 
-The firmware links directly at `0x08000000` for zero-offset SWD flashing and SEGGER RTT debugging. Before your first SWD flash on a new Octopus Pro board, back up the factory 128 KiB BTT bootloader so you can restore it at any time (a copy of the official 128 KiB BTT H723 bootloader and guide is also archived in `tools/btt_bootloader/`):
+The firmware links code directly at `0x08000000` (`FLASH`, narrowed `512 KiB → 384 KiB` across Bank 1 Sectors 0–2) and reserves STM32H7 Bank 1 Sector 3 (`CAL_FLASH`, `0x08060000..0x0807FFFF`, 128 KiB, `131072 / 1088 = 120` append-only slots) for dual-axis AS5600 LUT calibration persistence shared by `stallguard_cli` (`cal_lut` / `lut_status` / `lut_clear`; boot order `Flash > identity`) and `motion_diagnostics` (boot order `Flash > Stage 3 default > identity`). Before your first SWD flash on a new Octopus Pro board, back up the factory 128 KiB BTT bootloader so you can restore it at any time (a copy of the official 128 KiB BTT H723 bootloader and guide is also archived in `tools/btt_bootloader/`):
 
 ```powershell
 # 1. Back up the factory 128 KiB BTT bootloader (0x08000000..0x0801FFFF) before first flash:
@@ -104,7 +104,7 @@ The firmware links directly at `0x08000000` for zero-offset SWD flashing and SEG
 .\Apps\motion_diagnostics\Tests\run_tests.ps1
 ```
 
-### B. `stallguard_cli` Host Closed-Loop Simulation CTest (3 suites; supports `gcc` or `clang`)
+### B. `stallguard_cli` Host Closed-Loop Simulation CTest (4 suites; supports `gcc` or `clang`)
 ```powershell
 cmake -S Apps\stallguard_cli\tests -B Apps\stallguard_cli\tests\build-host -G Ninja -DCMAKE_C_COMPILER=clang
 cmake --build Apps\stallguard_cli\tests\build-host

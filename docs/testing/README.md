@@ -55,7 +55,7 @@ Sebelum melakukan uji perangkat keras nyata di konveyor, jalankan seluruh rangka
 # 1. Host CTest + kompilasi objek ARM Cortex-M7 untuk profil motion_diagnostics (21 pengujian)
 .\MotorControls\MotionFirmware\Apps\motion_diagnostics\Tests\run_tests.ps1
 
-# 2. Host CTest untuk profil stallguard_cli (3 suite: motion_profile, units, axis_ctrl; mendukung clang atau gcc)
+# 2. Host CTest untuk profil stallguard_cli (4 suite: motion_profile, units, axis_ctrl, test_lut_cal; mendukung clang atau gcc)
 cmake -S MotorControls\MotionFirmware\Apps\stallguard_cli\tests -B MotorControls\MotionFirmware\Apps\stallguard_cli\tests\build-host -G Ninja -DCMAKE_C_COMPILER=clang
 cmake --build MotorControls\MotionFirmware\Apps\stallguard_cli\tests\build-host
 ctest --test-dir MotorControls\MotionFirmware\Apps\stallguard_cli\tests\build-host --output-on-failure
@@ -71,7 +71,7 @@ uv run --project VisionSystem pytest VisionSystem\tests
 # 5. Verifikasi protokol UART STM32 & Emulasi Mock (11 test cases)
 uv run --project VisionSystem python MotorControls\tests\emulation\run_tests.py --mode mock
 
-# 6. Verifikasi driver encoder AS5600 (3 suite Host CTest)
+# 6. Verifikasi driver encoder AS5600 (6 suite Host CTest: core, lut, lut_store, observer, ports, concurrency)
 cmake -S MotorControls\Drivers\AS5600 -B MotorControls\Drivers\AS5600\build-host -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 cmake --build MotorControls\Drivers\AS5600\build-host
 ctest --test-dir MotorControls\Drivers\AS5600\build-host --output-on-failure

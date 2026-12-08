@@ -63,7 +63,7 @@ cmake --build --preset Debug-StallGuard
 ```
 
 ### Host Simulation Unit Tests
-Exhaustive host unit tests verifying the trapezoidal planner, StallGuard4 detector, encoder unwrap, TMC2240 math, console parser, and closed-loop homing/fault simulation (supports `clang` or `gcc`):
+Exhaustive host unit tests (4 CTest suites: `test_motion_profile`, `test_units`, `test_axis_ctrl`, and `test_lut_cal`) verifying the trapezoidal planner, StallGuard4 detector, encoder unwrap, CW+CCW LUT calibration + NOR-mock Flash persistence, TMC2240 math, console parser, and closed-loop homing/fault simulation (supports `clang` or `gcc`):
 
 ```powershell
 cmake -S Apps\stallguard_cli\tests -B Apps\stallguard_cli\tests\build-host -G Ninja -DCMAKE_C_COMPILER=clang
@@ -110,6 +110,9 @@ Connect to `USART2` (`PD5`/`PD6` on `J26` @ 115200 8N1) or open SEGGER RTT Termi
 | `get [axis]` | Display all active configuration parameters |
 | `diag [axis]` | Dump TMC2240 registers, StallGuard load values, and encoder registers |
 | `log 0\|1\|2` | Set telemetry level: 0 = events only, 1 = +status every 250 ms, 2 = +SG4 trace |
+| `cal_lut <axis> [h]` | Run 50-stop CW+CCW AS5600 sweep (`1 rev`), build Fourier LUT (`h=1..8`, default `4`), save to STM32H7 Flash Sector 3 (`CAL_FLASH`), and activate in RAM (refused unless all axes are idle) |
+| `lut_status [axis]` | Show STM32H7 Flash Sector 3 (`0x08060000`) append-only slot metadata and active RAM LUT CRC32/monotonicity |
+| `lut_clear <axis\|all>` | Clear one axis (append-only RMW) or erase Sector 3 (`all`) and disable RAM LUT (refused unless all axes are idle) |
 
 ---
 
