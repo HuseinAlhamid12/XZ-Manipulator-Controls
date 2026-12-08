@@ -76,12 +76,15 @@ All hardware test campaigns must separate **high-rate real-time telemetry** from
 
 | Transport | Intended Role | Rate / Behavior |
 | :--- | :--- | :--- |
-| **SEGGER RTT Channel 1 (Binary, `rtt-bridge`)** or **Scrutiny RTT** | **Mandatory** for high-speed / near-real-time motion data capture (continuous encoder trajectories, 20 Hz PLL velocity sweeps, StallGuard4 traces, closed-loop tracking residuals, FFT/PSD noise sweeps). | **500 Hz–1 kHz+** non-blocking (`SEGGER_RTT_MODE_NO_BLOCK_SKIP`) over J-Link SWD; `< 2 µs` SRAM write, zero CPU halt, completely decoupled from UART. |
-| **UART (`COM11`, 115,200 baud)** + **RTT Channel 0 (ASCII mirror)** | User-viewable interactive CLI diagnostics (`get`, `diag`, `home`, `jog`, `cal_lut`), static point-by-point checks, and the **18-byte binary `VisionSystem` protocol (`0xAA 0x55`)**. | Intentionally throttled (`4 Hz` status, `50 Hz` homing, `~20 Hz` on-demand CLI) so text output never saturates UART. **Do not** poll ASCII `diag` over UART to capture moving-axis waveforms. |
+| **SEGGER RTT Channel 1 (`rtt-bridge`)** or **Scrutiny RTT** | **Mandatory** for high-speed / near-real-time full-machine diagnostic capture (continuous encoder trajectories, 20 Hz PLL velocity sweeps, live TMC2240 StallGuard4 & `CS_ACTUAL` curves, AS5600 `MAGNITUDE`/`AGC`, `VM`, driver temperatures, closed-loop tracking residuals, FFT/PSD noise sweeps). | **500–1000 Hz** (`rtt 1 [hz]`, default `500 Hz`) non-blocking `32 KB` ring buffer (`SEGGER_RTT_MODE_NO_BLOCK_SKIP`, `_SEGGER_RTT = 0x24000028`) over J-Link SWD; concurrent dual-I²C IT encoder reads + staggered ADC/encoder diagnostics (`500.14 Hz` exact, `max dt = 2.85 ms`, `0` drops; `880 Hz` at `rtt 1 1000` in `-O0` Debug, `0` drops), completely decoupled from UART. |
+| **UART (`COM11`, 115,200 baud)** + **RTT Channel 0 (ASCII mirror)** | User-viewable interactive CLI diagnostics (`get`, `diag`, `home`, `jog`, `cal_lut`, `rtt [0|1] [hz]`), static point-by-point checks, and the **18-byte binary `VisionSystem` protocol (`0xAA 0x55`)**. | Intentionally throttled (`4 Hz` status, `50 Hz` homing, `~20 Hz` on-demand CLI) so text output never saturates UART. **Do not** poll ASCII `diag` over UART to capture moving-axis waveforms. |
 
-Example headless high-speed capture directly into Rerun `.rrd` + `.jsonl`:
+**Unified 24-Channel RTT Channel 1 Schema (`stallguard_cli`):**
+`t` (ms, `0.01 ms` DWT resolution), `xr/xu/xc/xv/xp/xsg/xcs/xmg/xag` (X calibrated raw, uncal raw, unwrapped counts, PLL `deg/s`, stepgen µsteps, live StallGuard4, `CS_ACTUAL`, AS5600 magnitude & AGC), `zr/zu/zc/zv/zp/zsg/zcs/zmg/zag` (Z mirror), `rp/rsg` (Rotation Theta µsteps & StallGuard4), `vm` (bus voltage mV), `xt/zt` (X/Z TMC2240 junction temp in `0.1 °C`).
+
+Example headless high-speed capture directly into Rerun `.rrd` + `.jsonl` (enable via CLI `rtt 1` or `rtt 1 1000`, disable via `rtt 0`):
 ```powershell
-rtt-bridge jlink --device STM32H723ZE --channel 1 --duration 15 --no-rerun --rrd build/capture.rrd --jsonl build/capture.jsonl --summary-json
+rtt-bridge jlink --device STM32H723ZE --channel 1 --rtt-address 0x24000028 --duration 15 --no-rerun --rrd build/capture.rrd --jsonl build/capture.jsonl --summary-json
 ```
 
 ---

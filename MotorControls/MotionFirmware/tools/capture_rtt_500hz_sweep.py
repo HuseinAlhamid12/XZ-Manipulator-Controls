@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Capture a 500 Hz continuous dual-axis velocity sweep over SEGGER RTT Channel 1.
+"""Capture a high-rate continuous dual-axis velocity sweep over SEGGER RTT Channel 1.
 
 Transport split (per AGENTS.md Directive #4 & docs/testing/test_methodology.md):
-  - SEGGER RTT Channel 1 (`rtt-bridge jlink --channel 1`): 500 Hz continuous telemetry
-    stream (`t, xr, xu, xc, xv, xp, zr, zu, zc, zv, zp`), zero drops.
+  - SEGGER RTT Channel 1 (`rtt-bridge jlink --channel 1`): 500-1000 Hz continuous
+    unified 24-channel full-machine telemetry stream (`t, xr, xu, xc, xv, xp, xsg,
+    xcs, xmg, xag, zr, zu, zc, zv, zp, zsg, zcs, zmg, zag, rp, rsg, vm, xt, zt`),
+    zero drops.
   - UART (`COM11`, 115200 baud): low-rate CLI control commands ONLY (`set`, `jog`, `rtt`, `off`).
 
 Always restores default axis parameters and turns motor drivers OFF in a `finally:` block.
@@ -79,6 +81,8 @@ def analyze_and_export(
     step_events: list[dict],
     fw_sent: int,
     fw_drop: int,
+    rtt_address: str = "0x24000028",
+    requested_hz: int = 500,
 ) -> dict:
     raw_rows = [
         json.loads(line)
@@ -102,7 +106,7 @@ def analyze_and_export(
     t0_ms = rows[0]["t_ms"]
     dts_ms = [rows[i]["t_ms"] - rows[i - 1]["t_ms"] for i in range(1, len(rows))]
     valid_dts = [d for d in dts_ms if d > 0.0]
-    med_dt_ms = statistics.median(valid_dts) if valid_dts else 2.0
+    med_dt_ms = statistics.median(valid_dts) if valid_dts else (1000.0 / requested_hz)
     dur_s = (rows[-1]["t_ms"] - t0_ms) * 1e-3
     eff_hz = (len(rows) - 1) / dur_s if dur_s > 0 else 0.0
 
@@ -110,12 +114,12 @@ def analyze_and_export(
     x_sign = _fit_axis_sign(rows, "xp", "xv")
     z_sign = _fit_axis_sign(rows, "zp", "zv")
 
-    # Compute exact hardware commanded velocity (from stepgen xp/zp) using a 5-sample
-    # central difference (~8 ms window) so quantization at 180 deg/s is smooth without lag.
+    # Compute exact hardware commanded velocity (from stepgen xp/zp) using a central
+    # difference (~8 ms window) so quantization at 180 deg/s is smooth without lag.
     n = len(rows)
     x_cmd_dps = [0.0] * n
     z_cmd_dps = [0.0] * n
-    half_w = 2
+    half_w = max(2, round(4.0 / max(med_dt_ms, 0.5)))
     for i in range(n):
         i0 = max(0, i - half_w)
         i1 = min(n - 1, i + half_w)
@@ -138,7 +142,9 @@ def analyze_and_export(
                 return ev["cmd_dps"]
         return 0.0
 
-    # Write clean 500 Hz CSV
+    has_unified = "xsg" in rows[0]
+
+    # Write clean high-rate CSV (includes full 24-ch unified diagnostics when present)
     csv_out.parent.mkdir(parents=True, exist_ok=True)
     fieldnames = [
         "t_s",
@@ -158,33 +164,71 @@ def analyze_and_export(
         "z_cnt",
         "z_pos_ustep",
     ]
+    if has_unified:
+        fieldnames.extend(
+            [
+                "x_sg4",
+                "x_cs",
+                "x_mag",
+                "x_agc",
+                "z_sg4",
+                "z_cs",
+                "z_mag",
+                "z_agc",
+                "r_pos_ustep",
+                "r_sg4",
+                "vm_mv",
+                "x_temp_c",
+                "z_temp_c",
+            ]
+        )
+
     with csv_out.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=fieldnames)
         w.writeheader()
         for i, r in enumerate(rows):
             t_rel_s = (r["t_ms"] - t0_ms) * 1e-3
-            w.writerow(
-                {
-                    "t_s": f"{t_rel_s:.6f}",
-                    "t_ms": f"{r['t_ms']:.2f}",
-                    "host_s": f"{r['host_s']:.6f}",
-                    "step_cmd_dps": f"{step_label_for(r['host_s']):.1f}",
-                    "x_cmd_dps": f"{x_cmd_dps[i]:.3f}",
-                    "x_vel_dps": f"{r['xv']:.2f}",
-                    "x_raw": round(r["xr"]),
-                    "x_uncal": round(r["xu"]),
-                    "x_cnt": round(r["xc"]),
-                    "x_pos_ustep": round(r["xp"]),
-                    "z_cmd_dps": f"{z_cmd_dps[i]:.3f}",
-                    "z_vel_dps": f"{r['zv']:.2f}",
-                    "z_raw": round(r["zr"]),
-                    "z_uncal": round(r["zu"]),
-                    "z_cnt": round(r["zc"]),
-                    "z_pos_ustep": round(r["zp"]),
-                }
-            )
+            out_row: dict[str, object] = {
+                "t_s": f"{t_rel_s:.6f}",
+                "t_ms": f"{r['t_ms']:.2f}",
+                "host_s": f"{r['host_s']:.6f}",
+                "step_cmd_dps": f"{step_label_for(r['host_s']):.1f}",
+                "x_cmd_dps": f"{x_cmd_dps[i]:.3f}",
+                "x_vel_dps": f"{r['xv']:.2f}",
+                "x_raw": round(r["xr"]),
+                "x_uncal": round(r["xu"]),
+                "x_cnt": round(r["xc"]),
+                "x_pos_ustep": round(r["xp"]),
+                "z_cmd_dps": f"{z_cmd_dps[i]:.3f}",
+                "z_vel_dps": f"{r['zv']:.2f}",
+                "z_raw": round(r["zr"]),
+                "z_uncal": round(r["zu"]),
+                "z_cnt": round(r["zc"]),
+                "z_pos_ustep": round(r["zp"]),
+            }
+            if has_unified:
+                out_row.update(
+                    {
+                        "x_sg4": round(r.get("xsg", 0)),
+                        "x_cs": round(r.get("xcs", 0)),
+                        "x_mag": round(r.get("xmg", 0)),
+                        "x_agc": round(r.get("xag", 0)),
+                        "z_sg4": round(r.get("zsg", 0)),
+                        "z_cs": round(r.get("zcs", 0)),
+                        "z_mag": round(r.get("zmg", 0)),
+                        "z_agc": round(r.get("zag", 0)),
+                        "r_pos_ustep": round(r.get("rp", 0)),
+                        "r_sg4": round(r.get("rsg", 0)),
+                        "vm_mv": round(r.get("vm", 0)),
+                        "x_temp_c": f"{r.get('xt', 0) / 10.0:.1f}",
+                        "z_temp_c": f"{r.get('zt', 0) / 10.0:.1f}",
+                    }
+                )
+            w.writerow(out_row)
 
     # Steady-state plateau analysis per axis & speed step
+    trim_start = max(10, round(150.0 / max(med_dt_ms, 0.5)))
+    trim_end = max(5, round(50.0 / max(med_dt_ms, 0.5)))
     per_axis: dict[str, dict[str, dict]] = {"X": {}, "Z": {}}
     for ax, vel_key, cmd_arr, cnt_key, pos_key, sign in (
         ("X", "xv", x_cmd_dps, "xc", "xp", x_sign),
@@ -213,8 +257,11 @@ def analyze_and_export(
                     if abs(cmd_arr[i] - target_signed)
                     < max(25.0, 0.05 * abs(target_signed))
                 ]
-                # Trim 150 ms (~75 samples) from start for 20 Hz PLL settle & 50 ms from end
-                steady_idx = cruise_idx[75:-25] if len(cruise_idx) > 120 else cruise_idx
+                steady_idx = (
+                    cruise_idx[trim_start:-trim_end]
+                    if len(cruise_idx) > (trim_start + trim_end + 20)
+                    else cruise_idx
+                )
 
             vels = [rows[i][vel_key] for i in steady_idx]
             if vels:
@@ -265,8 +312,12 @@ def analyze_and_export(
             }
 
     summary = {
-        "transport": "SEGGER RTT Channel 1 (rtt-bridge jlink, 16 KB NO_BLOCK_SKIP)",
-        "rtt_address": "0x24000024",
+        "transport": (
+            "SEGGER RTT Channel 1 (rtt-bridge jlink, 32 KB NO_BLOCK_SKIP, "
+            f"{'24-ch unified' if has_unified else '11-ch legacy'})"
+        ),
+        "rtt_address": rtt_address,
+        "requested_hz": requested_hz,
         "samples_captured": len(rows),
         "stale_trimmed": reset_idx,
         "duration_s": round(dur_s, 3),
@@ -288,7 +339,10 @@ def main() -> int:
     ap.add_argument("--port", default="COM11")
     ap.add_argument("--baud", type=int, default=115200)
     ap.add_argument("--device", default="STM32H723ZE")
-    ap.add_argument("--rtt-address", default="0x24000024")
+    ap.add_argument("--rtt-address", default="0x24000028")
+    ap.add_argument(
+        "--rate", type=int, default=500, help="RTT stream rate (10..1000 Hz)"
+    )
     ap.add_argument(
         "--out-dir",
         type=Path,
@@ -308,7 +362,7 @@ def main() -> int:
     )
     bridge_dur_s = math.ceil(total_move_s + 4.5)
     print(
-        f"[RTT-500Hz] Launching rtt-bridge (duration={bridge_dur_s}s) -> {jsonl_path}"
+        f"[RTT-{args.rate}Hz] Launching rtt-bridge (duration={bridge_dur_s}s) -> {jsonl_path}"
     )
 
     bridge_start_wall = time.monotonic()
@@ -346,7 +400,7 @@ def main() -> int:
         send_cmd(ser, "log 0", 0.1)
         send_cmd(ser, f"set x haccel {X_HACCEL_MM_S2:.0f}", 0.08)
         send_cmd(ser, f"set z haccel {Z_HACCEL_MM_S2:.0f}", 0.08)
-        en_resp = send_cmd(ser, "rtt 1", 0.15)
+        en_resp = send_cmd(ser, f"rtt 1 {args.rate}", 0.15)
         print("[CLI]", en_resp.strip())
         time.sleep(0.35)  # brief quiet lead-in
 
@@ -419,8 +473,10 @@ def main() -> int:
         step_events=step_events,
         fw_sent=fw_sent,
         fw_drop=fw_drop,
+        rtt_address=args.rtt_address,
+        requested_hz=args.rate,
     )
-    print("\n=== 500 Hz RTT CHANNEL 1 SWEEP SUMMARY ===")
+    print(f"\n=== {args.rate} Hz RTT CHANNEL 1 SWEEP SUMMARY ===")
     print(json.dumps(summary, indent=2))
     return 0
 

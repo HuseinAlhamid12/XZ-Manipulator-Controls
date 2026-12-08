@@ -51,12 +51,46 @@ static const i2c_pins_t k_pins[] = {
 
 static enc_t   g_enc[ENCODER_MAX];
 static uint8_t g_enc_count;
+static uint8_t g_diag_rr;
+
+static as5600_stm32_hal_t *port_for_i2c(const I2C_HandleTypeDef *hi2c)
+{
+    uint8_t i;
+
+    for (i = 0U; i < g_enc_count; i++) {
+        if (g_enc[i].i2c == hi2c) {
+            return &g_enc[i].port;
+        }
+    }
+    return NULL;
+}
+
+void HAL_I2C_MasterRxCpltCallback(I2C_HandleTypeDef *hi2c)
+{
+    as5600_stm32_hal_on_rx_complete(port_for_i2c(hi2c));
+}
+
+void HAL_I2C_MemRxCpltCallback(I2C_HandleTypeDef *hi2c)
+{
+    as5600_stm32_hal_on_rx_complete(port_for_i2c(hi2c));
+}
+
+void HAL_I2C_ErrorCallback(I2C_HandleTypeDef *hi2c)
+{
+    as5600_stm32_hal_on_error(port_for_i2c(hi2c));
+}
+
+void HAL_I2C_AbortCpltCallback(I2C_HandleTypeDef *hi2c)
+{
+    as5600_stm32_hal_on_error(port_for_i2c(hi2c));
+}
 
 static void dwt_enable(void)
 {
     if (((CoreDebug->DEMCR & CoreDebug_DEMCR_TRCENA_Msk) == 0U) ||
         ((DWT->CTRL & DWT_CTRL_CYCCNTENA_Msk) == 0U)) {
         CoreDebug->DEMCR |= CoreDebug_DEMCR_TRCENA_Msk;
+        DWT->LAR = 0xC5ACCE55U; /* Unlock Cortex-M7 DWT without debugger attached */
         DWT->CYCCNT = 0U;
         DWT->CTRL |= DWT_CTRL_CYCCNTENA_Msk;
     }
@@ -248,9 +282,56 @@ void encoder_init(uint8_t count, I2C_HandleTypeDef *const buses[])
     }
 }
 
+static void record_sample(enc_t *e, uint16_t raw, int32_t pos, uint32_t cyc, uint32_t now)
+{
+    const uint16_t cal = e->info.lut_valid
+        ? as5600_lut_apply(&e->lut, raw)
+        : raw;
+    float dt_s = 0.002f;
+
+    if (e->has_cyccnt && (SystemCoreClock > 0U)) {
+        const float measured = (float)(uint32_t)(cyc - e->t_last_cyccnt) / (float)SystemCoreClock;
+        if ((measured >= AS5600_OBSERVER_MIN_DT_S) && (measured <= AS5600_OBSERVER_MAX_DT_S)) {
+            dt_s = measured;
+        }
+    }
+    e->t_last_cyccnt = cyc;
+    e->has_cyccnt = true;
+    (void)as5600_observer_update(&e->obs, cal, dt_s, 0.0f);
+    e->info.raw_uncal = raw;
+    e->info.raw       = cal;
+    e->info.counts    = enc_track_update(&e->track, cal);
+    e->info.vel_dps   = as5600_observer_velocity_dps(&e->obs);
+    e->info.pos_snapshot = pos;
+    e->info.seq++;
+    e->info.t_last_ok = now;
+    e->info.error_run = 0U;
+}
+
 void encoder_poll(void)
 {
     uint8_t i;
+
+    /* Fast path: when both buses are healthy, clock I2C4 and I2C1 in parallel
+     * (~304 us vs ~1006 us sequential) so 500 Hz and 1 kHz telemetry stay inside budget. */
+    if ((g_enc_count >= 2U) &&
+        g_enc[0].info.bound && g_enc[0].info.healthy &&
+        g_enc[1].info.bound && g_enc[1].info.healthy) {
+        uint16_t raw0 = 0U;
+        uint16_t raw1 = 0U;
+        const int32_t pos0 = stepgen_position(0U);
+        const int32_t pos1 = stepgen_position(1U);
+        if (as5600_stm32_hal_read_raw_dual_concurrent(
+                &g_enc[0].port, &g_enc[1].port, &raw0, &raw1,
+                ENC_READ_TIMEOUT_MS) == AS5600_OK) {
+            const uint32_t cyc = DWT->CYCCNT;
+            const uint32_t now = HAL_GetTick();
+            record_sample(&g_enc[0], raw0, pos0, cyc, now);
+            record_sample(&g_enc[1], raw1, pos1, cyc, now);
+            return;
+        }
+        /* Fall through to per-axis reads to isolate which bus errored. */
+    }
 
     for (i = 0U; i < g_enc_count; i++) {
         enc_t *e = &g_enc[i];
@@ -264,28 +345,7 @@ void encoder_poll(void)
         pos = stepgen_position(i); /* commanded position at the time of reading */
         r = as5600_read_raw_angle(&e->dev, &raw, ENC_READ_TIMEOUT_MS);
         if (r == AS5600_OK) {
-            const uint16_t cal = e->info.lut_valid
-                ? as5600_lut_apply(&e->lut, raw)
-                : raw;
-            const uint32_t cyc = DWT->CYCCNT;
-            float dt_s = 0.002f;
-            if (e->has_cyccnt && (SystemCoreClock > 0U)) {
-                const float measured = (float)(uint32_t)(cyc - e->t_last_cyccnt) / (float)SystemCoreClock;
-                if ((measured >= AS5600_OBSERVER_MIN_DT_S) && (measured <= AS5600_OBSERVER_MAX_DT_S)) {
-                    dt_s = measured;
-                }
-            }
-            e->t_last_cyccnt = cyc;
-            e->has_cyccnt = true;
-            (void)as5600_observer_update(&e->obs, cal, dt_s, 0.0f);
-            e->info.raw_uncal = raw;
-            e->info.raw       = cal;
-            e->info.counts    = enc_track_update(&e->track, cal);
-            e->info.vel_dps   = as5600_observer_velocity_dps(&e->obs);
-            e->info.pos_snapshot = pos;
-            e->info.seq++;
-            e->info.t_last_ok = HAL_GetTick();
-            e->info.error_run = 0U;
+            record_sample(e, raw, pos, DWT->CYCCNT, HAL_GetTick());
         } else {
             e->info.errors++;
             e->info.last_result = r;
@@ -299,36 +359,37 @@ void encoder_poll(void)
 
 void encoder_poll_diag(void)
 {
-    uint8_t i;
+    enc_t *e;
+    as5600_result_t r;
 
-    for (i = 0U; i < g_enc_count; i++) {
-        enc_t *e = &g_enc[i];
-        as5600_result_t r;
-
-        if (e->i2c == NULL) {
-            continue;
-        }
-        if (!e->info.bound || !e->info.healthy) {
-            if ((HAL_GetTick() - e->t_retry) >= ENC_RETRY_MS) {
-                e->info.recoveries++;
-                if ((e->info.last_result == AS5600_ERROR_BUSY) ||
-                    __HAL_I2C_GET_FLAG(e->i2c, I2C_FLAG_BUSY)) {
-                    bus_recover(e->i2c);
-                }
-                start(e);
+    if (g_enc_count == 0U) {
+        return;
+    }
+    /* Staggered round-robin: poll 1 encoder per call so I2C diag never stalls both buses at once. */
+    e = &g_enc[g_diag_rr++ % g_enc_count];
+    if (e->i2c == NULL) {
+        return;
+    }
+    if (!e->info.bound || !e->info.healthy) {
+        if ((HAL_GetTick() - e->t_retry) >= ENC_RETRY_MS) {
+            e->info.recoveries++;
+            if ((e->info.last_result == AS5600_ERROR_BUSY) ||
+                __HAL_I2C_GET_FLAG(e->i2c, I2C_FLAG_BUSY)) {
+                bus_recover(e->i2c);
             }
-            continue;
+            start(e);
         }
-        r = read_diag(e);
-        if (r == AS5600_ERROR_NO_MAGNET) {
+        return;
+    }
+    r = read_diag(e);
+    if (r == AS5600_ERROR_NO_MAGNET) {
+        mark_failed(e, r);
+    } else if (!is_magnet_result(r) && (r != AS5600_OK)) {
+        e->info.errors++;
+        e->info.error_run++;
+        e->info.last_result = r;
+        if (e->info.error_run >= ENC_ERROR_LIMIT) {
             mark_failed(e, r);
-        } else if (!is_magnet_result(r) && (r != AS5600_OK)) {
-            e->info.errors++;
-            e->info.error_run++;
-            e->info.last_result = r;
-            if (e->info.error_run >= ENC_ERROR_LIMIT) {
-                mark_failed(e, r);
-            }
         }
     }
 }

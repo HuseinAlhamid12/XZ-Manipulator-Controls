@@ -80,11 +80,13 @@ static uint32_t g_t_enc;
 static uint32_t g_t_enc_diag;
 static uint32_t g_t_probe;
 
-/* High-speed 500 Hz RTT Channel 1 telemetry stream (decoupled from UART). */
+/* High-speed 500-1000 Hz RTT Channel 1 unified telemetry stream (decoupled from UART). */
 #define RTT_CH1_INDEX 1U
-#define RTT_CH1_BUF_SIZE 16384U
+#define RTT_CH1_BUF_SIZE 32768U
 static char g_rtt_ch1_buf[RTT_CH1_BUF_SIZE];
 static bool g_rtt_stream_en;
+static uint32_t g_rtt_period_ms = APP_ENCODER_PERIOD_MS;
+static uint32_t g_t_rtt;
 static uint32_t g_rtt_last_cyc;
 static uint64_t g_rtt_elapsed_us;
 static uint32_t g_rtt_frames_ok;
@@ -94,6 +96,7 @@ static uint32_t g_t_adc;
 static uint32_t g_t_status;
 static uint32_t g_t_trace;
 static uint8_t g_health_rr;
+static uint8_t g_adc_rr;
 static uint32_t g_probe_fail[APP_AXIS_COUNT];
 static uint32_t g_probe_fail_m2;
 static bool g_warned[TMC_AXIS_MAX];
@@ -1283,10 +1286,15 @@ static int32_t rtt_scale_centi(float v) {
 static void rtt_telemetry_emit(void) {
   const encoder_info_t *ex = encoder_info(APP_AXIS_X);
   const encoder_info_t *ez = encoder_info(APP_AXIS_Z);
-  const uint32_t cyc = DWT->CYCCNT;
+  const tmc_axis_info_t *tx = tmc_axis_info(APP_AXIS_X);
+  const tmc_axis_info_t *tz = tmc_axis_info(APP_AXIS_Z);
+  const tmc_axis_info_t *tr = tmc_axis_info(ROT_DRIVER_ID);
+  uint16_t sg_tmp = 0U;
+  bool stall_tmp = false;
+  uint32_t cyc;
   const uint32_t ticks_per_us =
       (SystemCoreClock >= 1000000U) ? (SystemCoreClock / 1000000U) : 400U;
-  char line[192];
+  char line[320];
   int len;
   uint32_t t_ms;
   uint32_t t_frac;
@@ -1294,10 +1302,45 @@ static void rtt_telemetry_emit(void) {
   int32_t zv_c;
   uint32_t xv_abs;
   uint32_t zv_abs;
+  unsigned xsg = 0U;
+  unsigned xcs = 0U;
+  unsigned zsg = 0U;
+  unsigned zcs = 0U;
+  unsigned rsg = 0U;
+  unsigned long vm_mv = 0UL;
+  int xt_c10 = 0;
+  int zt_c10 = 0;
 
   if (!g_rtt_stream_en || (ex == NULL) || (ez == NULL)) {
     return;
   }
+
+  /* Poll live TMC2240 StallGuard4 on X and Z every RTT frame (~50 us total on SPI1),
+   * and R every 4th frame, so SG4 curves stream at full 500-1000 Hz during any motion. */
+  if ((tx != NULL) && tx->configured) {
+    (void)tmc_axis_read_sg(APP_AXIS_X, &sg_tmp, &stall_tmp);
+    xsg = (unsigned)tx->sg4;
+    xcs = (unsigned)tx->cs_actual;
+    vm_mv = (unsigned long)tx->vm_mv;
+    xt_c10 = (int)tx->temp_c10;
+  }
+  if ((tz != NULL) && tz->configured) {
+    (void)tmc_axis_read_sg(APP_AXIS_Z, &sg_tmp, &stall_tmp);
+    zsg = (unsigned)tz->sg4;
+    zcs = (unsigned)tz->cs_actual;
+    if (vm_mv == 0UL) {
+      vm_mv = (unsigned long)tz->vm_mv;
+    }
+    zt_c10 = (int)tz->temp_c10;
+  }
+  if ((tr != NULL) && tr->configured) {
+    if ((g_rtt_frames_ok & 3U) == 0U) {
+      (void)tmc_axis_read_sg(ROT_DRIVER_ID, &sg_tmp, &stall_tmp);
+    }
+    rsg = (unsigned)tr->sg4;
+  }
+
+  cyc = DWT->CYCCNT;
   g_rtt_elapsed_us += (uint64_t)((uint32_t)(cyc - g_rtt_last_cyc) / ticks_per_us);
   g_rtt_last_cyc = cyc;
 
@@ -1310,14 +1353,18 @@ static void rtt_telemetry_emit(void) {
 
   len = snprintf(
       line, sizeof(line),
-      "t:%lu.%02lu,xr:%u,xu:%u,xc:%ld,xv:%s%lu.%02lu,xp:%ld,"
-      "zr:%u,zu:%u,zc:%ld,zv:%s%lu.%02lu,zp:%ld\n",
+      "t:%lu.%02lu,xr:%u,xu:%u,xc:%ld,xv:%s%lu.%02lu,xp:%ld,xsg:%u,xcs:%u,"
+      "xmg:%u,xag:%u,zr:%u,zu:%u,zc:%ld,zv:%s%lu.%02lu,zp:%ld,zsg:%u,zcs:%u,"
+      "zmg:%u,zag:%u,rp:%ld,rsg:%u,vm:%lu,xt:%d,zt:%d\n",
       (unsigned long)t_ms, (unsigned long)t_frac, (unsigned)ex->raw,
       (unsigned)ex->raw_uncal, (long)ex->counts, (xv_c < 0) ? "-" : "",
       (unsigned long)(xv_abs / 100U), (unsigned long)(xv_abs % 100U),
-      (long)ex->pos_snapshot, (unsigned)ez->raw, (unsigned)ez->raw_uncal,
+      (long)ex->pos_snapshot, xsg, xcs, (unsigned)ex->magnitude,
+      (unsigned)ex->agc, (unsigned)ez->raw, (unsigned)ez->raw_uncal,
       (long)ez->counts, (zv_c < 0) ? "-" : "", (unsigned long)(zv_abs / 100U),
-      (unsigned long)(zv_abs % 100U), (long)ez->pos_snapshot);
+      (unsigned long)(zv_abs % 100U), (long)ez->pos_snapshot, zsg, zcs,
+      (unsigned)ez->magnitude, (unsigned)ez->agc, (long)g_rot_pos_steps, rsg,
+      vm_mv, xt_c10, zt_c10);
   if ((len > 0) && ((size_t)len < sizeof(line))) {
     if (SEGGER_RTT_Write(RTT_CH1_INDEX, line, (unsigned)len) == (unsigned)len) {
       g_rtt_frames_ok++;
@@ -1328,14 +1375,32 @@ static void rtt_telemetry_emit(void) {
 }
 
 static void cmd_rtt(int argc, char *argv[]) {
+  const uint32_t cur_hz = (g_rtt_period_ms > 0U) ? (1000U / g_rtt_period_ms) : 500U;
   if (argc < 2) {
-    console_printf("[RTT] ch1=%s rate=500Hz sent=%lu drop=%lu\r\n",
-                   g_rtt_stream_en ? "ON" : "OFF",
+    console_printf("[RTT] ch1=%s rate=%luHz sent=%lu drop=%lu\r\n",
+                   g_rtt_stream_en ? "ON" : "OFF", (unsigned long)cur_hz,
                    (unsigned long)g_rtt_frames_ok,
                    (unsigned long)g_rtt_frames_drop);
     return;
   }
   if (strcmp(argv[1], "1") == 0 || strcmp(argv[1], "on") == 0) {
+    uint32_t period_ms = APP_ENCODER_PERIOD_MS;
+    if (argc >= 3) {
+      float hz = 0.0f;
+      if (!cmd_parse_float(argv[2], &hz) || (hz < 10.0f) || (hz > 1000.0f)) {
+        console_printf("usage: rtt [0|1] [hz: 10..1000]\r\n");
+        return;
+      }
+      period_ms = (uint32_t)((1000.0f / hz) + 0.5f);
+      if (period_ms < 1U) {
+        period_ms = 1U;
+      }
+      if (period_ms > 100U) {
+        period_ms = 100U;
+      }
+    }
+    g_rtt_period_ms = period_ms;
+    g_t_rtt = HAL_GetTick();
     g_rtt_elapsed_us = 0ULL;
     g_rtt_last_cyc = DWT->CYCCNT;
     g_rtt_frames_ok = 0U;
@@ -1344,7 +1409,8 @@ static void cmd_rtt(int argc, char *argv[]) {
                                     sizeof(g_rtt_ch1_buf),
                                     SEGGER_RTT_MODE_NO_BLOCK_SKIP);
     g_rtt_stream_en = true;
-    console_printf("[RTT] ch1=ON rate=500Hz buf=%u\r\n",
+    console_printf("[RTT] ch1=ON rate=%luHz buf=%u\r\n",
+                   (unsigned long)(1000U / g_rtt_period_ms),
                    (unsigned)sizeof(g_rtt_ch1_buf));
   } else if (strcmp(argv[1], "0") == 0 || strcmp(argv[1], "off") == 0) {
     g_rtt_stream_en = false;
@@ -1352,7 +1418,7 @@ static void cmd_rtt(int argc, char *argv[]) {
                    (unsigned long)g_rtt_frames_ok,
                    (unsigned long)g_rtt_frames_drop);
   } else {
-    console_printf("usage: rtt [0|1]\r\n");
+    console_printf("usage: rtt [0|1] [hz: 10..1000]\r\n");
   }
 }
 
@@ -1384,7 +1450,7 @@ static const cmd_t k_cmds[] = {
      cmd_lut_status},
     {"lut_clear", "<axis|all>", "erase axis AS5600 LUT from Flash and RAM",
      cmd_lut_clear},
-    {"rtt", "[0|1]", "500 Hz RTT Channel 1 high-speed telemetry stream",
+    {"rtt", "[0|1] [hz]", "unified RTT Ch 1 telemetry (10..1000 Hz, default 500)",
      cmd_rtt},
 };
 
@@ -1550,32 +1616,27 @@ static void poll_health(void) {
 }
 
 static void poll_adc(void) {
-  uint8_t ax;
+  const uint8_t ax = (uint8_t)(g_adc_rr++ % TMC_AXIS_MAX);
+  const tmc_axis_info_t *ti = tmc_axis_info(ax);
 
-  for (ax = 0U; ax < APP_AXIS_COUNT; ax++) {
-    const tmc_axis_info_t *ti = tmc_axis_info(ax);
-    if ((ti == NULL) || !ti->configured) {
-      continue;
-    }
-    tmc_axis_poll_adc(ax);
-    if (!ti->adc_valid) {
-      continue;
-    }
-    if ((ti->temp_c10 >= APP_TEMP_WARN_C10) && !g_temp_warned[ax]) {
-      char temp[12];
-      print_c10(temp, sizeof(temp), ti->temp_c10);
-      LOG("[TMC] %c: driver temperature %s - improve cooling or reduce current",
-          axis_name(ax), temp);
-      g_temp_warned[ax] = true;
-    } else if (ti->temp_c10 < (APP_TEMP_WARN_C10 - 100)) {
-      g_temp_warned[ax] = false;
-    }
-    if (ti->vm_mv < APP_VM_MIN_MV) {
-      LOG("[TMC] %c: VM only %lu mV", axis_name(ax), (unsigned long)ti->vm_mv);
-    }
+  if ((ti == NULL) || !ti->configured) {
+    return;
   }
-  if ((tmc_axis_info(2U) != NULL) && tmc_axis_info(2U)->configured) {
-    tmc_axis_poll_adc(2U);
+  tmc_axis_poll_adc(ax);
+  if ((ax >= APP_AXIS_COUNT) || !ti->adc_valid) {
+    return;
+  }
+  if ((ti->temp_c10 >= APP_TEMP_WARN_C10) && !g_temp_warned[ax]) {
+    char temp[12];
+    print_c10(temp, sizeof(temp), ti->temp_c10);
+    LOG("[TMC] %c: driver temperature %s - improve cooling or reduce current",
+        axis_name(ax), temp);
+    g_temp_warned[ax] = true;
+  } else if (ti->temp_c10 < (APP_TEMP_WARN_C10 - 100)) {
+    g_temp_warned[ax] = false;
+  }
+  if (ti->vm_mv < APP_VM_MIN_MV) {
+    LOG("[TMC] %c: VM only %lu mV", axis_name(ax), (unsigned long)ti->vm_mv);
   }
 }
 
@@ -1892,16 +1953,25 @@ void app_run(void) {
   g_last_tick = now;
 
   button_update(now);
-  if ((now - g_t_enc) >= APP_ENCODER_PERIOD_MS) {
-    g_t_enc = now;
-    encoder_poll();
+  {
+    const uint32_t enc_period =
+        (g_rtt_stream_en && (g_rtt_period_ms < APP_ENCODER_PERIOD_MS))
+            ? g_rtt_period_ms
+            : APP_ENCODER_PERIOD_MS;
+    if ((now - g_t_enc) >= enc_period) {
+      g_t_enc = now;
+      encoder_poll();
+    }
+  }
+  if (g_rtt_stream_en && ((now - g_t_rtt) >= g_rtt_period_ms)) {
+    g_t_rtt = now;
     rtt_telemetry_emit();
   }
   for (ax = 0U; ax < APP_AXIS_COUNT; ax++) {
     axis_ctrl_step(ax);
   }
   sync_driver_state();
-  if ((now - g_t_enc_diag) >= 250U) {
+  if ((now - g_t_enc_diag) >= 125U) {
     g_t_enc_diag = now;
     encoder_poll_diag();
     watch_encoders();
@@ -1914,7 +1984,7 @@ void app_run(void) {
     g_t_health = now;
     poll_health();
   }
-  if ((now - g_t_adc) >= APP_ADC_PERIOD_MS) {
+  if ((now - g_t_adc) >= (APP_ADC_PERIOD_MS / TMC_AXIS_MAX)) {
     g_t_adc = now;
     poll_adc();
   }
