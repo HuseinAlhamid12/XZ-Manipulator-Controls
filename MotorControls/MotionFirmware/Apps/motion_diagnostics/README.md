@@ -68,7 +68,7 @@ the underlying cause is corrected; re-home does not silently acknowledge them.
   documented-bit mismatch against 0x0300 invalidates encoder health until recovery.
   NACK, bad magnet, half-turn ambiguity, overflow or >10 ms gap invalidates
   continuity and stops motion. Recovery requires fresh reseeding and re-home.
-  Each accepted sample also updates a 20 Hz critically damped 2nd-order PLL velocity observer (`encoder_sampler_vel_dps`). Boot-time LUT precedence is `CAL_FLASH` Sector 3 (`0x08060000`) > compiled Stage 3 default > identity.
+  Each accepted sample also updates a 20 Hz critically damped 2nd-order PLL velocity observer (`encoder_sampler_vel_dps`, reported on RTT `[PICK]` logs only; not serialized in v1 binary wire records). Boot-time LUT precedence is `CAL_FLASH` Sector 3 (`0x08060000`) > compiled Stage 3 default > identity.
 
 Change the config ID/run metadata whenever settings or calibration change.
 MSCNT is reported **unqualified (check=3)** by default; modulo agreement is not

@@ -476,12 +476,15 @@ static void monitor_diagnostics(void) {
       executor.result.command_seq != prev_command_seq) {
     prev_command_seq = executor.result.command_seq;
     console_printf(
-        "[PICK] cmd_seq=%lu obj=%u x=%d(0.1mm) phases=%u status=0x%08lX\n",
+        "[PICK] cmd_seq=%lu obj=%u x=%d(0.1mm) phases=%u status=0x%08lX "
+        "vel_x=%.1f vel_z=%.1f(deg/s)\n",
         (unsigned long)executor.result.command_seq,
         (unsigned)executor.result.command.obj_id,
         (int)executor.result.command.x_01mm,
         (unsigned)executor.result.phase_count,
-        (unsigned long)executor.result.status_bits);
+        (unsigned long)executor.result.status_bits,
+        (double)encoder_sampler_vel_dps(&encoders.axis[AXIS_X]),
+        (double)encoder_sampler_vel_dps(&encoders.axis[AXIS_Z]));
   }
 }
 
