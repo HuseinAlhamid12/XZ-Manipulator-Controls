@@ -4,6 +4,9 @@
  */
 #include "encoder.h"
 
+#include "app_config.h"
+#include "as5600_lut_store.h"
+#include "as5600_stm32_flash.h"
 #include "as5600_stm32_hal.h"
 #include "enc_track.h"
 #include "stepgen.h"
@@ -24,6 +27,7 @@ typedef struct {
     as5600_stm32_hal_t port;
     enc_track_t        track;
     encoder_info_t     info;
+    as5600_lut_t         lut;
     uint32_t           t_retry;
 } enc_t;
 
@@ -212,6 +216,19 @@ void encoder_init(uint8_t count, I2C_HandleTypeDef *const buses[])
     for (i = 0U; i < g_enc_count; i++) {
         enc_t *e = &g_enc[i];
         memset(e, 0, sizeof(*e));
+        as5600_lut_reset(&e->lut);
+        if ((as5600_lut_store_load(as5600_stm32_flash_ops(),
+                                   encoder_store_axis(i), &e->lut) == AS5600_OK) &&
+            as5600_lut_is_monotone(&e->lut)) {
+            e->info.lut_valid  = true;
+            e->info.lut_source = 1U;
+            e->info.lut_crc32  = e->lut.crc32;
+        } else {
+            as5600_lut_reset(&e->lut);
+            e->info.lut_valid  = false;
+            e->info.lut_source = 0U;
+            e->info.lut_crc32  = 0U;
+        }
         e->i2c = buses[i];
         if (e->i2c == NULL) {
             continue;
@@ -237,8 +254,12 @@ void encoder_poll(void)
         pos = stepgen_position(i); /* commanded position at the time of reading */
         r = as5600_read_raw_angle(&e->dev, &raw, ENC_READ_TIMEOUT_MS);
         if (r == AS5600_OK) {
-            e->info.raw = raw;
-            e->info.counts = enc_track_update(&e->track, raw);
+            const uint16_t cal = e->info.lut_valid
+                ? as5600_lut_apply(&e->lut, raw)
+                : raw;
+            e->info.raw_uncal = raw;
+            e->info.raw       = cal;
+            e->info.counts    = enc_track_update(&e->track, cal);
             e->info.pos_snapshot = pos;
             e->info.seq++;
             e->info.t_last_ok = HAL_GetTick();
@@ -333,5 +354,111 @@ const char *encoder_result_name(as5600_result_t r)
     case AS5600_ERROR_MAGNET_WEAK:    return "magnet too weak";
     case AS5600_ERROR_MAGNET_STRONG:  return "magnet too strong";
     default:                          return "?";
+    }
+}
+
+uint8_t encoder_store_axis(uint8_t ax)
+{
+    return (ax == APP_AXIS_X) ? AS5600_LUT_STORE_AXIS_X : AS5600_LUT_STORE_AXIS_Z;
+}
+
+bool encoder_read_raw_uncal(uint8_t ax, uint16_t *out_raw)
+{
+    enc_t *e;
+
+    if ((ax >= g_enc_count) || (out_raw == NULL)) {
+        return false;
+    }
+    e = &g_enc[ax];
+    if (!e->info.bound || !e->info.healthy) {
+        return false;
+    }
+    return as5600_read_raw_angle(&e->dev, out_raw, ENC_READ_TIMEOUT_MS) == AS5600_OK;
+}
+
+bool encoder_lut_set(uint8_t ax, const as5600_lut_t *lut, bool save_flash,
+                     as5600_result_t *out_err)
+{
+    enc_t *e;
+    as5600_result_t r = AS5600_OK;
+
+    if ((ax >= g_enc_count) || (lut == NULL) || !as5600_lut_is_valid(lut) ||
+        !as5600_lut_is_monotone(lut)) {
+        if (out_err != NULL) {
+            *out_err = AS5600_ERROR_ARGUMENT;
+        }
+        return false;
+    }
+    e = &g_enc[ax];
+    if (save_flash) {
+        r = as5600_lut_store_save_axis(as5600_stm32_flash_ops(),
+                                       encoder_store_axis(ax), lut);
+        if (out_err != NULL) {
+            *out_err = r;
+        }
+        if (r != AS5600_OK) {
+            return false;
+        }
+    } else if (out_err != NULL) {
+        *out_err = AS5600_OK;
+    }
+    e->lut             = *lut;
+    e->info.lut_valid  = true;
+    e->info.lut_source = save_flash ? 1U : 2U;
+    e->info.lut_crc32  = lut->crc32;
+    enc_track_reset(&e->track);
+    e->info.epoch++;
+    return true;
+}
+
+bool encoder_lut_clear(uint8_t ax, as5600_result_t *out_err)
+{
+    as5600_result_t r;
+
+    if (ax >= g_enc_count) {
+        if (out_err != NULL) {
+            *out_err = AS5600_ERROR_ARGUMENT;
+        }
+        return false;
+    }
+    r = as5600_lut_store_clear_axis(as5600_stm32_flash_ops(),
+                                    encoder_store_axis(ax));
+    if (out_err != NULL) {
+        *out_err = r;
+    }
+    encoder_lut_clear_ram(ax);
+    return r == AS5600_OK;
+}
+
+void encoder_lut_clear_ram(uint8_t ax)
+{
+    enc_t *e;
+
+    if (ax >= g_enc_count) {
+        return;
+    }
+    e = &g_enc[ax];
+    as5600_lut_reset(&e->lut);
+    e->info.lut_valid  = false;
+    e->info.lut_source = 0U;
+    e->info.lut_crc32  = 0U;
+    enc_track_reset(&e->track);
+    e->info.epoch++;
+}
+
+const as5600_lut_t *encoder_lut_get(uint8_t ax)
+{
+    if (ax >= g_enc_count) {
+        return NULL;
+    }
+    return &g_enc[ax].lut;
+}
+
+const char *encoder_lut_source_name(uint8_t src)
+{
+    switch (src) {
+    case 1U: return "flash";
+    case 2U: return "ram";
+    default: return "off";
     }
 }

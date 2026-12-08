@@ -516,3 +516,30 @@ uint16_t as5600_lut_apply_q4(const as5600_lut_t *lut, uint16_t raw_counts)
     corr_q4 = round_shift_away(lut_interp_q8(lut, raw), 4U);
     return (uint16_t)((uint32_t)(raw_q4 - corr_q4) & UINT32_C(0xFFFF));
 }
+
+uint16_t as5600_lut_circular_mean_u12(const uint16_t *samples, size_t n)
+{
+    double sum_s = 0.0;
+    double sum_c = 0.0;
+    double angle = 0.0;
+    size_t i = 0U;
+
+    if ((samples == NULL) || (n == 0U))
+    {
+        return 0U;
+    }
+    for (i = 0U; i < n; ++i)
+    {
+        const double rad =
+            (AS5600_TWO_PI * (double)(samples[i] & AS5600_ANGLE_MAX)) / AS5600_COUNTS_PER_REV;
+        sum_s += sin(rad);
+        sum_c += cos(rad);
+    }
+    angle = atan2(sum_s, sum_c);
+    if (angle < 0.0)
+    {
+        angle += AS5600_TWO_PI;
+    }
+    return (uint16_t)((uint32_t)floor(((angle * AS5600_COUNTS_PER_REV) / AS5600_TWO_PI) + 0.5) &
+                      (uint32_t)AS5600_ANGLE_MAX);
+}

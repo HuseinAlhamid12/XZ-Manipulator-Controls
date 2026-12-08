@@ -14,6 +14,9 @@
 #include "app.h"
 
 #include "app_config.h"
+#include "as5600_lut.h"
+#include "as5600_lut_store.h"
+#include "as5600_stm32_flash.h"
 #include "axis_ctrl.h"
 #include "axis_hw.h"
 #include "cmd_parse.h"
@@ -900,17 +903,18 @@ static void print_encoder(uint8_t ax) {
     return;
   }
   console_printf(
-      "  AS5600 %c: %s, last %s, raw %u, counts %ld, STATUS 0x%02X (%s%s%s), "
-      "AGC %u, "
-      "magnitude %u, errors %lu, recoveries %lu, epoch %lu\r\n",
+      "  AS5600 %c: %s, last %s, raw %u (uncal %u), counts %ld, STATUS 0x%02X (%s%s%s), "
+      "AGC %u, magnitude %u, lut %s (crc 0x%08lX), errors %lu, recoveries %lu, epoch %lu\r\n",
       axis_name(ax), ei->healthy ? "healthy" : "NOT healthy",
-      encoder_result_name(ei->last_result), (unsigned)ei->raw, (long)ei->counts,
-      (unsigned)ei->status,
+      encoder_result_name(ei->last_result), (unsigned)ei->raw,
+      (unsigned)ei->raw_uncal, (long)ei->counts, (unsigned)ei->status,
       (ei->status & AS5600_STATUS_MAGNET_FOUND) ? "magnet" : "NO magnet",
       (ei->status & AS5600_STATUS_MAGNET_LOW) ? ", weak" : "",
       (ei->status & AS5600_STATUS_MAGNET_HIGH) ? ", strong" : "",
-      (unsigned)ei->agc, (unsigned)ei->magnitude, (unsigned long)ei->errors,
-      (unsigned long)ei->recoveries, (unsigned long)ei->epoch);
+      (unsigned)ei->agc, (unsigned)ei->magnitude,
+      encoder_lut_source_name(ei->lut_source), (unsigned long)ei->lut_crc32,
+      (unsigned long)ei->errors, (unsigned long)ei->recoveries,
+      (unsigned long)ei->epoch);
 }
 
 static void cmd_diag(int argc, char *argv[]) {
@@ -973,6 +977,249 @@ static void cmd_log(int argc, char *argv[]) {
   g_log_level = (uint8_t)level;
 }
 
+#define CAL_LUT_STOPS 50U
+#define CAL_LUT_SAMPLES_PER_STOP 16U
+#define CAL_LUT_SETTLE_MS 100U
+#define CAL_LUT_MOVE_TIMEOUT_MS 5000U
+
+static bool cal_lut_wait_stop(uint8_t ax, uint32_t timeout_ms) {
+  const uint32_t t0 = HAL_GetTick();
+  while (stepgen_busy(ax)) {
+    console_poll();
+    if ((uint32_t)(HAL_GetTick() - t0) > timeout_ms) {
+      stepgen_halt(ax);
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool cal_flash_guard_idle(const char *cmd) {
+  if ((g_sys == SYS_FAULT) || (g_sys == SYS_WAIT_DRIVERS) ||
+      (g_sys == SYS_RUNNING) || (g_sys == SYS_HOMING)) {
+    console_printf("%s requires idle state (current: %s)\r\n",
+                   cmd, k_sys_names[g_sys]);
+    return false;
+  }
+  if (stepgen_busy(APP_AXIS_Z) || stepgen_busy(APP_AXIS_X)) {
+    console_printf("%s refused: an axis is currently moving (Flash erase stalls step ISRs)\r\n",
+                   cmd);
+    return false;
+  }
+  return true;
+}
+
+static bool cal_lut_sample_circular_mean(uint8_t ax, uint16_t *out_mean) {
+  uint16_t samples[CAL_LUT_SAMPLES_PER_STOP];
+  uint32_t k;
+
+  for (k = 0U; k < CAL_LUT_SAMPLES_PER_STOP; k++) {
+    if (!encoder_read_raw_uncal(ax, &samples[k])) {
+      return false;
+    }
+    HAL_Delay(2U);
+  }
+  *out_mean = as5600_lut_circular_mean_u12(samples, CAL_LUT_SAMPLES_PER_STOP);
+  return true;
+}
+
+static void cmd_cal_lut(int argc, char *argv[]) {
+  int ax_i;
+  uint8_t ax;
+  uint32_t harmonics = AS5600_LUT_DEFAULT_HARMONICS;
+  const axis_cfg_t *cfg;
+  const encoder_info_t *ei;
+  int32_t p0;
+  int32_t steps_per_stop;
+  float vmax_steps;
+  float accel_steps;
+  float ref_deg[CAL_LUT_STOPS];
+  uint16_t cw_raw[CAL_LUT_STOPS];
+  uint16_t ccw_raw[CAL_LUT_STOPS];
+  as5600_lut_t lut;
+  as5600_lut_metrics_t metrics;
+  as5600_result_t r;
+  uint32_t i;
+
+  if (argc < 2) {
+    console_printf("usage: cal_lut <x|z> [harmonics 1..%u]\r\n",
+                   (unsigned)AS5600_LUT_MAX_HARMONICS);
+    return;
+  }
+  ax_i = parse_axis(argv[1]);
+  if (ax_i < 0) {
+    console_printf("unknown axis '%s' (use x or z)\r\n", argv[1]);
+    return;
+  }
+  ax = (uint8_t)ax_i;
+  if (argc >= 3) {
+    if (!cmd_parse_u32(argv[2], &harmonics) || (harmonics < 1U) ||
+        (harmonics > AS5600_LUT_MAX_HARMONICS)) {
+      console_printf("harmonics must be 1..%u\r\n",
+                     (unsigned)AS5600_LUT_MAX_HARMONICS);
+      return;
+    }
+  }
+  if (!cal_flash_guard_idle("cal_lut")) {
+    return;
+  }
+  ei = encoder_info(ax);
+  if ((ei == NULL) || !ei->healthy) {
+    console_printf("%c: encoder not healthy\r\n", axis_name(ax));
+    return;
+  }
+  if ((ei->status & (AS5600_STATUS_MAGNET_LOW | AS5600_STATUS_MAGNET_HIGH)) != 0U) {
+    console_printf("[CAL_LUT] WARN %c: magnet status 0x%02X (AGC=%u) out of optimal band\r\n",
+                   axis_name(ax), (unsigned)ei->status, (unsigned)ei->agc);
+  }
+  cfg = axis_ctrl_cfg(ax);
+  steps_per_stop = (int32_t)(4U * (uint32_t)cfg->tmc.microsteps); /* 4 fullsteps = 7.2 deg */
+  vmax_steps = 50.0f * (float)cfg->tmc.microsteps;               /* 0.25 rev/s */
+  accel_steps = 400.0f * (float)cfg->tmc.microsteps;             /* 2.0 rev/s^2 */
+  p0 = stepgen_position(ax);
+
+  console_printf("[CAL_LUT] %c: starting 50-stop CW+CCW sweep (1 rev = %ld usteps, H=%u)...\r\n",
+                 axis_name(ax), (long)(steps_per_stop * (int32_t)CAL_LUT_STOPS),
+                 (unsigned)harmonics);
+
+  /* CW sweep: stops 0 .. 49 (7.2 deg / 1 electrical cycle per stop) */
+  for (i = 0U; i < CAL_LUT_STOPS; i++) {
+    ref_deg[i] = (float)i * (360.0f / (float)CAL_LUT_STOPS);
+    stepgen_move_to(ax, p0 + ((int32_t)i * steps_per_stop), vmax_steps, accel_steps);
+    if (!cal_lut_wait_stop(ax, CAL_LUT_MOVE_TIMEOUT_MS)) {
+      console_printf("[CAL_LUT] %c: CW move timeout at stop %lu\r\n",
+                     axis_name(ax), (unsigned long)i);
+      return;
+    }
+    HAL_Delay(CAL_LUT_SETTLE_MS);
+    if (!cal_lut_sample_circular_mean(ax, &cw_raw[i])) {
+      console_printf("[CAL_LUT] %c: encoder read failed at CW stop %lu\r\n",
+                     axis_name(ax), (unsigned long)i);
+      return;
+    }
+  }
+  /* Complete full 360 deg turn before reversing for symmetric backlash */
+  stepgen_move_to(ax, p0 + ((int32_t)CAL_LUT_STOPS * steps_per_stop), vmax_steps, accel_steps);
+  if (!cal_lut_wait_stop(ax, CAL_LUT_MOVE_TIMEOUT_MS)) {
+    console_printf("[CAL_LUT] %c: 360 deg turnaround timeout\r\n", axis_name(ax));
+    return;
+  }
+  HAL_Delay(CAL_LUT_SETTLE_MS);
+
+  /* CCW sweep: stops 49 .. 0 */
+  for (i = CAL_LUT_STOPS; i > 0U; i--) {
+    const uint32_t idx = i - 1U;
+    stepgen_move_to(ax, p0 + ((int32_t)idx * steps_per_stop), vmax_steps, accel_steps);
+    if (!cal_lut_wait_stop(ax, CAL_LUT_MOVE_TIMEOUT_MS)) {
+      console_printf("[CAL_LUT] %c: CCW move timeout at stop %lu\r\n",
+                     axis_name(ax), (unsigned long)idx);
+      return;
+    }
+    HAL_Delay(CAL_LUT_SETTLE_MS);
+    if (!cal_lut_sample_circular_mean(ax, &ccw_raw[idx])) {
+      console_printf("[CAL_LUT] %c: encoder read failed at CCW stop %lu\r\n",
+                     axis_name(ax), (unsigned long)idx);
+      return;
+    }
+  }
+
+  r = as5600_lut_build_cw_ccw(&lut, ref_deg, cw_raw, ccw_raw, CAL_LUT_STOPS,
+                              0, (uint8_t)harmonics, &metrics);
+  if ((r != AS5600_OK) || !as5600_lut_is_monotone(&lut)) {
+    console_printf("[CAL_LUT] %c: LUT build rejected (err=%d, monotone=%d)\r\n",
+                   axis_name(ax), (int)r, (int)as5600_lut_is_monotone(&lut));
+    return;
+  }
+
+  {
+    as5600_result_t save_err = AS5600_OK;
+    const bool saved = encoder_lut_set(ax, &lut, true, &save_err);
+
+    console_printf("[CAL_LUT] %c: DONE H=%u sign=%+d in_p2p=%.3f deg (rms %.3f) -> "
+                   "out_p2p=%.3f deg (rms %.3f), hyst=%.3f deg, crc=0x%08lX, flash=%s (err=%d)\r\n",
+                   axis_name(ax), (unsigned)harmonics, (int)metrics.detected_sign,
+                   (double)metrics.inl_before_p2p_deg, (double)metrics.inl_before_rms_deg,
+                   (double)metrics.inl_after_p2p_deg, (double)metrics.inl_after_rms_deg,
+                   (double)metrics.fwd_rev_hyst_rms_deg,
+                   (unsigned long)lut.crc32, saved ? "SAVED" : "FAIL",
+                   (int)save_err);
+  }
+}
+
+static void cmd_lut_status(int argc, char *argv[]) {
+  int only = -1;
+  uint8_t ax;
+  as5600_lut_store_info_t sinfo;
+
+  if (argc >= 2) {
+    only = parse_axis(argv[1]);
+    if (only < 0) {
+      console_printf("usage: lut_status [x|z]\r\n");
+      return;
+    }
+  }
+  (void)as5600_lut_store_inspect(as5600_stm32_flash_ops(), &sinfo);
+  console_printf("Flash Sector 3 (0x%08lX): %s, slot=%lu/%lu, axis_mask=0x%02X, seq=%lu, "
+                 "x_saved=%d, z_saved=%d\r\n",
+                 (unsigned long)AS5600_STM32H7_CAL_FLASH_ADDR,
+                 sinfo.record_valid ? "VALID" : "EMPTY/INVALID",
+                 (unsigned long)sinfo.active_slot,
+                 (unsigned long)sinfo.total_slots,
+                 (unsigned)sinfo.axis_mask, (unsigned long)sinfo.seq,
+                 (int)sinfo.axis_valid[AS5600_LUT_STORE_AXIS_X],
+                 (int)sinfo.axis_valid[AS5600_LUT_STORE_AXIS_Z]);
+  for (ax = 0U; ax < APP_AXIS_COUNT; ax++) {
+    const encoder_info_t *ei = encoder_info(ax);
+    if ((only >= 0) && ((int)ax != only)) {
+      continue;
+    }
+    if (ei == NULL) {
+      continue;
+    }
+    console_printf("  axis %c (store_slot %u): active=%s, src=%s, crc=0x%08lX, monotone=%d\r\n",
+                   axis_name(ax), (unsigned)encoder_store_axis(ax),
+                   ei->lut_valid ? "yes" : "no",
+                   encoder_lut_source_name(ei->lut_source),
+                   (unsigned long)ei->lut_crc32,
+                   ei->lut_valid ? (int)as5600_lut_is_monotone(encoder_lut_get(ax)) : 0);
+  }
+}
+
+static void cmd_lut_clear(int argc, char *argv[]) {
+  as5600_result_t err = AS5600_OK;
+  int ax_i;
+
+  if (argc < 2) {
+    console_printf("usage: lut_clear <x|z|all>\r\n");
+    return;
+  }
+  if (!cal_flash_guard_idle("lut_clear")) {
+    return;
+  }
+  if (strcmp(argv[1], "all") == 0) {
+    uint8_t ax;
+    err = as5600_lut_store_clear(as5600_stm32_flash_ops());
+    for (ax = 0U; ax < APP_AXIS_COUNT; ax++) {
+      encoder_lut_clear_ram(ax);
+    }
+    console_printf("[CAL_LUT] cleared ALL axes from Flash Sector 3 (err=%d)\r\n",
+                   (int)err);
+    return;
+  }
+  ax_i = parse_axis(argv[1]);
+  if (ax_i < 0) {
+    console_printf("usage: lut_clear <x|z|all>\r\n");
+    return;
+  }
+  if (encoder_lut_clear((uint8_t)ax_i, &err)) {
+    console_printf("[CAL_LUT] %c: cleared from Flash Sector 3 and RAM\r\n",
+                   axis_name((uint8_t)ax_i));
+  } else {
+    console_printf("[CAL_LUT] %c: Flash clear failed (err=%d), RAM LUT disabled\r\n",
+                   axis_name((uint8_t)ax_i), (int)err);
+  }
+}
+
 static const cmd_t k_cmds[] = {
     {"help", "", "this list", cmd_help},
     {"status", "", "state of all axes", cmd_status},
@@ -995,6 +1242,12 @@ static const cmd_t k_cmds[] = {
     {"get", "[axis]", "show the parameters", cmd_get},
     {"diag", "[z|x|2]", "TMC2240 registers, StallGuard, AS5600", cmd_diag},
     {"log", "0|1|2", "telemetry: events / status / SG4 trace", cmd_log},
+    {"cal_lut", "<axis> [h]", "50-stop CW+CCW AS5600 LUT calibration + Flash save",
+     cmd_cal_lut},
+    {"lut_status", "[axis]", "show active AS5600 LUT and Flash Sector 3 status",
+     cmd_lut_status},
+    {"lut_clear", "<axis|all>", "erase axis AS5600 LUT from Flash and RAM",
+     cmd_lut_clear},
 };
 
 static void cmd_help(int argc, char *argv[]) {

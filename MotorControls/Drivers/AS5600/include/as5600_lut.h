@@ -104,6 +104,12 @@ uint16_t as5600_lut_apply(const as5600_lut_t *lut, uint16_t raw_counts);
  */
 uint16_t as5600_lut_apply_q4(const as5600_lut_t *lut, uint16_t raw_counts);
 
+/*
+ * Wrap-safe circular mean of n raw 12-bit angle samples in [0, 4095].
+ * Returns 0 when samples == NULL or n == 0.
+ */
+uint16_t as5600_lut_circular_mean_u12(const uint16_t *samples, size_t n);
+
 #ifdef __cplusplus
 }
 #endif

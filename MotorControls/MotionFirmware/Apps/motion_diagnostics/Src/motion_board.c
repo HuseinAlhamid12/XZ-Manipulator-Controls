@@ -1,5 +1,6 @@
 #include "as5600_lut.h"
 #include "as5600_lut_data.h"
+#include "as5600_stm32_flash.h"
 #include "as5600_stm32_hal.h"
 #include "command_dispatch.h"
 #include "console.h"
@@ -535,8 +536,16 @@ void motion_board_init(void) {
   for (uint8_t i = 0U; i < 2U; ++i) {
     const as5600_lut_t *const default_lut =
         (i == AXIS_X) ? &AS5600_STAGE3_LUT_X : &AS5600_STAGE3_LUT_Z;
-    if (as5600_lut_is_valid(default_lut)) {
+    const char *lut_src = "none";
+    const uint8_t store_axis =
+        (i == AXIS_X) ? AS5600_LUT_STORE_AXIS_X : AS5600_LUT_STORE_AXIS_Z;
+    if (as5600_lut_store_load(as5600_stm32_flash_ops(), store_axis,
+                              &axis_lut[i]) == AS5600_OK &&
+        as5600_lut_is_monotone(&axis_lut[i])) {
+      lut_src = "flash";
+    } else if (as5600_lut_is_valid(default_lut)) {
       axis_lut[i] = *default_lut;
+      lut_src = "stage3-default";
     } else {
       as5600_lut_reset(&axis_lut[i]);
     }
@@ -562,9 +571,9 @@ void motion_board_init(void) {
                             (conf & ENCODER_CONF_MASK) == ENCODER_CONF_EXPECTED;
     const bool motor_ok = bus_ok && configure_motor(i);
     sensor_configured[i] = profile_ok;
-    console_printf("[BOOT] axis=%c sensor=%s motor=%s; 2000 steps/s cap\n",
+    console_printf("[BOOT] axis=%c sensor=%s motor=%s lut=%s; 2000 steps/s cap\n",
                    i == AXIS_X ? 'X' : 'Z', profile_ok ? "ok" : "fault",
-                   motor_ok ? "ok" : "fault");
+                   motor_ok ? "ok" : "fault", lut_src);
     if (!profile_ok) {
       encoders.axis[i].valid = false;
     }

@@ -16,6 +16,7 @@
 #include <stdint.h>
 
 #include "as5600.h"
+#include "as5600_lut.h"
 #include "axis_hw.h"
 #include "stm32h7xx_hal.h"
 
@@ -32,6 +33,10 @@ typedef struct {
     uint8_t         agc;
     uint16_t        magnitude;
     uint16_t        raw;         /* last RAW ANGLE, 0..4095 */
+    uint16_t        raw_uncal;   /* last uncalibrated RAW ANGLE, 0..4095 */
+    bool            lut_valid;   /* active harmonic LUT applied to raw */
+    uint8_t         lut_source;  /* 0=none, 1=flash, 2=ram */
+    uint32_t        lut_crc32;   /* CRC32 of active LUT (0 when inactive) */
     int32_t         counts;      /* multi-turn counts */
     int32_t         pos_snapshot;/* commanded position at the last reading */
     uint32_t        epoch;
@@ -52,6 +57,14 @@ void  encoder_poll_diag(void);
 bool  encoder_sample(uint8_t ax, axis_enc_sample_t *sample);
 const encoder_info_t *encoder_info(uint8_t ax);
 const char *encoder_result_name(as5600_result_t r);
+uint8_t encoder_store_axis(uint8_t ax);
+bool    encoder_read_raw_uncal(uint8_t ax, uint16_t *out_raw);
+bool    encoder_lut_set(uint8_t ax, const as5600_lut_t *lut, bool save_flash,
+                        as5600_result_t *out_err);
+bool    encoder_lut_clear(uint8_t ax, as5600_result_t *out_err);
+void    encoder_lut_clear_ram(uint8_t ax);
+const as5600_lut_t *encoder_lut_get(uint8_t ax);
+const char *encoder_lut_source_name(uint8_t src);
 
 #ifdef __cplusplus
 }
