@@ -101,13 +101,19 @@ def _send_and_collect(
 # stallguard_cli `diag <x|z>` parser
 # ---------------------------------------------------------------------------
 
-_RE_AS5600 = re.compile(
-    r"AS5600\s+(?P<axis>[XZ]):\s+(?P<state>[^,]+),\s+last\s+(?P<last>[^,]+),\s+"
-    r"raw\s+(?P<raw>\d+),\s+counts\s+(?P<counts>-?\d+),\s+"
-    r"STATUS\s+0x(?P<status>[0-9A-Fa-f]+)\s*\([^)]*\),\s+"
-    r"AGC\s+(?P<agc>\d+),\s+magnitude\s+(?P<mag>\d+),\s+"
-    r"errors\s+(?P<errors>\d+),\s+recoveries\s+(?P<recoveries>\d+),\s+epoch\s+(?P<epoch>\d+)"
+_RE_AS5600_LINE = re.compile(
+    r"AS5600\s+(?P<axis>[XZ]):\s+(?P<state>[^,]+),\s+last\s+(?P<last>[^,]+),(?P<rest>[^\r\n]*)"
 )
+_RE_RAW = re.compile(r"\braw\s+(?P<raw>\d+)(?:\s*\(uncal\s+(?P<raw_uncal>\d+)\))?")
+_RE_COUNTS = re.compile(r"\bcounts\s+(?P<counts>-?\d+)")
+_RE_VEL = re.compile(r"\bvel\s+(?P<vel>-?[\d.]+)\s+deg/s")
+_RE_STATUS = re.compile(r"\bSTATUS\s+0x(?P<status>[0-9A-Fa-f]+)\s*\([^)]*\)")
+_RE_AGC = re.compile(r"\bAGC\s+(?P<agc>\d+)")
+_RE_MAG = re.compile(r"\bmagnitude\s+(?P<mag>\d+)")
+_RE_LUT = re.compile(r"\blut\s+(?P<src>\w+)\s*\(crc\s+0x(?P<crc>[0-9A-Fa-f]+)\)")
+_RE_ERRORS = re.compile(r"\berrors\s+(?P<errors>\d+)")
+_RE_RECOVERIES = re.compile(r"\brecoveries\s+(?P<recoveries>\d+)")
+_RE_EPOCH = re.compile(r"\bepoch\s+(?P<epoch>\d+)")
 _RE_DRV = re.compile(r"DRV_STATUS:\s+SG\s+(?P<sg4>\d+),\s+CS_ACTUAL\s+(?P<cs>\d+)")
 _RE_TEMP_VM = re.compile(r"chip\s+(?P<temp>-?[\d.]+)\s+C,\s+VM\s+(?P<vm>\d+)\s+mV")
 _RE_MSCNT = re.compile(r"MSCNT\s+\(0x6A\)\s*=\s*0x(?P<mscnt>[0-9A-Fa-f]+)")
@@ -115,27 +121,52 @@ _RE_PWMSCALE = re.compile(r"PWM_SCALE\s+\(0x71\)\s*=\s*0x(?P<pwm>[0-9A-Fa-f]+)")
 
 
 def parse_diag_axis(text: str, axis: str) -> dict[str, Any] | None:
-    m = _RE_AS5600.search(text)
-    if not m or m.group("axis").lower() != axis.lower():
+    m_line = None
+    for cand in _RE_AS5600_LINE.finditer(text):
+        if cand.group("axis").lower() == axis.lower():
+            m_line = cand
+            break
+    if m_line is None:
         return None
-    status = int(m.group("status"), 16)
+    rest = m_line.group("rest")
+    m_raw = _RE_RAW.search(rest)
+    m_cnt = _RE_COUNTS.search(rest)
+    m_st = _RE_STATUS.search(rest)
+    m_agc = _RE_AGC.search(rest)
+    m_mag = _RE_MAG.search(rest)
+    m_err = _RE_ERRORS.search(rest)
+    m_rec = _RE_RECOVERIES.search(rest)
+    m_ep = _RE_EPOCH.search(rest)
+    if not all((m_raw, m_cnt, m_st, m_agc, m_mag, m_err, m_rec, m_ep)):
+        return None
+    assert m_raw and m_cnt and m_st and m_agc and m_mag and m_err and m_rec and m_ep
+    status = int(m_st.group("status"), 16)
+    raw_val = int(m_raw.group("raw"))
     rec: dict[str, Any] = {
         "axis": axis.lower(),
-        "enc_state": m.group("state").strip(),
-        "enc_last": m.group("last").strip(),
-        "raw": int(m.group("raw")),
-        "counts": int(m.group("counts")),
+        "enc_state": m_line.group("state").strip(),
+        "enc_last": m_line.group("last").strip(),
+        "raw": raw_val,
+        "raw_uncal": int(m_raw.group("raw_uncal")) if m_raw.group("raw_uncal") else raw_val,
+        "counts": int(m_cnt.group("counts")),
         "status": status,
         "status_hex": f"0x{status:02X}",
         "md": int((status & 0x20) != 0),
         "ml": int((status & 0x10) != 0),
         "mh": int((status & 0x08) != 0),
-        "agc": int(m.group("agc")),
-        "mag": int(m.group("mag")),
-        "errors": int(m.group("errors")),
-        "recoveries": int(m.group("recoveries")),
-        "epoch": int(m.group("epoch")),
+        "agc": int(m_agc.group("agc")),
+        "mag": int(m_mag.group("mag")),
+        "errors": int(m_err.group("errors")),
+        "recoveries": int(m_rec.group("recoveries")),
+        "epoch": int(m_ep.group("epoch")),
     }
+    m_vel = _RE_VEL.search(rest)
+    if m_vel:
+        rec["vel_dps"] = float(m_vel.group("vel"))
+    m_lut = _RE_LUT.search(rest)
+    if m_lut:
+        rec["lut_source"] = m_lut.group("src")
+        rec["lut_crc32"] = f"0x{int(m_lut.group('crc'), 16):08X}"
     md = _RE_DRV.search(text)
     rec["sg4"] = int(md.group("sg4")) if md else -1
     rec["cs_actual"] = int(md.group("cs")) if md else -1

@@ -6,6 +6,8 @@ void encoder_sampler_init(encoder_sampler_t *s, const motion_config_t *c, encode
     memset(s, 0, sizeof(*s)); s->config = c; s->io = io;
     for (unsigned i = 0U; i < 2U; ++i) {
         s->axis[i].health_age_ms = UINT16_MAX;
+        (void)as5600_observer_init(&s->axis[i].observer,
+                                   AS5600_OBSERVER_DEFAULT_BW_HZ, 0.002f);
     }
 }
 
@@ -49,14 +51,26 @@ bool encoder_sampler_accept(encoder_sample_t *s, uint16_t raw, uint32_t now,
     if (s->faults != 0U) { return false; }
     if (!s->seeded) {
         enc_unwrap_init(&s->unwrap, raw);
+        if (s->observer.omega_n_rad_s <= 0.0f) {
+            (void)as5600_observer_init(&s->observer,
+                                       AS5600_OBSERVER_DEFAULT_BW_HZ, 0.002f);
+        }
+        as5600_observer_seed(&s->observer, raw, 0, 0.0f);
+        s->vel_dps = 0.0f;
         s->seeded = true;
     } else {
+        const uint32_t gap = now - s->timestamp_us;
         enc_unwrap_t candidate = s->unwrap;
         (void)enc_unwrap_update(&candidate, raw);
         if (!candidate.initialized || candidate.suspect_alias || candidate.overflow) {
             s->faults |= PH_OVERRUN; s->valid = false; return false;
         }
         s->unwrap = candidate;
+        if (gap > 0U) {
+            const float dt_s = (float)gap * 1.0e-6f;
+            (void)as5600_observer_update(&s->observer, raw, dt_s, 0.0f);
+            s->vel_dps = as5600_observer_velocity_dps(&s->observer);
+        }
     }
     s->raw = raw; s->timestamp_us = now; s->valid = true;
     return true;
@@ -114,7 +128,13 @@ bool encoder_sampler_reseed(encoder_sampler_t *s, uint8_t i)
     }
     const uint32_t now = s->io.now_us(s->io.context);
     memset(a, 0, sizeof(*a));
+    (void)as5600_observer_init(&a->observer, AS5600_OBSERVER_DEFAULT_BW_HZ, 0.002f);
     encoder_sampler_config(a, true, conf);
     encoder_sampler_health(a, true, status, agc, now);
     return encoder_sampler_accept(a, raw, now, s->config->axis[i].max_rate);
+}
+
+float encoder_sampler_vel_dps(const encoder_sample_t *s)
+{
+    return (s != NULL && s->seeded) ? s->vel_dps : 0.0f;
 }

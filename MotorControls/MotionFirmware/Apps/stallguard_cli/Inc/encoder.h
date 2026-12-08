@@ -17,6 +17,7 @@
 
 #include "as5600.h"
 #include "as5600_lut.h"
+#include "as5600_observer.h"
 #include "axis_hw.h"
 #include "stm32h7xx_hal.h"
 
@@ -38,6 +39,7 @@ typedef struct {
     uint8_t         lut_source;  /* 0=none, 1=flash, 2=ram */
     uint32_t        lut_crc32;   /* CRC32 of active LUT (0 when inactive) */
     int32_t         counts;      /* multi-turn counts */
+    float           vel_dps;     /* PLL-estimated angular velocity (deg/s) */
     int32_t         pos_snapshot;/* commanded position at the last reading */
     uint32_t        epoch;
     uint32_t        seq;

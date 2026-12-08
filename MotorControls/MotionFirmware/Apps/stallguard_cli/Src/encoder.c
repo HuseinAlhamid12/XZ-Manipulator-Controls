@@ -28,6 +28,9 @@ typedef struct {
     enc_track_t        track;
     encoder_info_t     info;
     as5600_lut_t         lut;
+    as5600_observer_t  obs;
+    uint32_t           t_last_cyccnt;
+    bool               has_cyccnt;
     uint32_t           t_retry;
 } enc_t;
 
@@ -153,6 +156,9 @@ static void mark_failed(enc_t *e, as5600_result_t r)
         e->info.healthy = false;
         e->info.epoch++; /* multi-turn continuity lost */
     }
+    as5600_observer_reset(&e->obs);
+    e->has_cyccnt = false;
+    e->info.vel_dps = 0.0f;
     e->t_retry = HAL_GetTick();
 }
 
@@ -199,6 +205,9 @@ static void start(enc_t *e)
     e->info.last_result = r;
     if ((r == AS5600_OK) || (r == AS5600_ERROR_MAGNET_WEAK) || (r == AS5600_ERROR_MAGNET_STRONG)) {
         enc_track_reset(&e->track);
+        as5600_observer_reset(&e->obs);
+        e->has_cyccnt = false;
+        e->info.vel_dps = 0.0f;
         e->info.error_run = 0U;
         e->info.healthy = true;
         e->info.epoch++;
@@ -217,6 +226,7 @@ void encoder_init(uint8_t count, I2C_HandleTypeDef *const buses[])
         enc_t *e = &g_enc[i];
         memset(e, 0, sizeof(*e));
         as5600_lut_reset(&e->lut);
+        (void)as5600_observer_init(&e->obs, AS5600_OBSERVER_DEFAULT_BW_HZ, 0.002f);
         if ((as5600_lut_store_load(as5600_stm32_flash_ops(),
                                    encoder_store_axis(i), &e->lut) == AS5600_OK) &&
             as5600_lut_is_monotone(&e->lut)) {
@@ -257,9 +267,21 @@ void encoder_poll(void)
             const uint16_t cal = e->info.lut_valid
                 ? as5600_lut_apply(&e->lut, raw)
                 : raw;
+            const uint32_t cyc = DWT->CYCCNT;
+            float dt_s = 0.002f;
+            if (e->has_cyccnt && (SystemCoreClock > 0U)) {
+                const float measured = (float)(uint32_t)(cyc - e->t_last_cyccnt) / (float)SystemCoreClock;
+                if ((measured >= AS5600_OBSERVER_MIN_DT_S) && (measured <= AS5600_OBSERVER_MAX_DT_S)) {
+                    dt_s = measured;
+                }
+            }
+            e->t_last_cyccnt = cyc;
+            e->has_cyccnt = true;
+            (void)as5600_observer_update(&e->obs, cal, dt_s, 0.0f);
             e->info.raw_uncal = raw;
             e->info.raw       = cal;
             e->info.counts    = enc_track_update(&e->track, cal);
+            e->info.vel_dps   = as5600_observer_velocity_dps(&e->obs);
             e->info.pos_snapshot = pos;
             e->info.seq++;
             e->info.t_last_ok = HAL_GetTick();
@@ -407,6 +429,9 @@ bool encoder_lut_set(uint8_t ax, const as5600_lut_t *lut, bool save_flash,
     e->info.lut_source = save_flash ? 1U : 2U;
     e->info.lut_crc32  = lut->crc32;
     enc_track_reset(&e->track);
+    as5600_observer_reset(&e->obs);
+    e->has_cyccnt = false;
+    e->info.vel_dps = 0.0f;
     e->info.epoch++;
     return true;
 }
@@ -443,6 +468,9 @@ void encoder_lut_clear_ram(uint8_t ax)
     e->info.lut_source = 0U;
     e->info.lut_crc32  = 0U;
     enc_track_reset(&e->track);
+    as5600_observer_reset(&e->obs);
+    e->has_cyccnt = false;
+    e->info.vel_dps = 0.0f;
     e->info.epoch++;
 }
 

@@ -108,11 +108,11 @@ Connect to `USART2` (`PD5`/`PD6` on `J26` @ 115200 8N1) or open SEGGER RTT Termi
 | `move <axis> <mm>` | Move a homed axis to an absolute position (e.g. `move z 42.5`) |
 | `set <axis> <param> <val>` | Runtime tuning (e.g. `set x hspeed 80`). Typing `set` lists all tunable parameters |
 | `get [axis]` | Display all active configuration parameters |
-| `diag [axis]` | Dump TMC2240 registers, StallGuard load values, and encoder registers |
+| `diag [axis]` | Dump TMC2240 registers, StallGuard load values, and encoder diagnostics (including LUT status and live 20 Hz PLL velocity `vel ... deg/s`) |
 | `log 0\|1\|2` | Set telemetry level: 0 = events only, 1 = +status every 250 ms, 2 = +SG4 trace |
-| `cal_lut <axis> [h]` | Run 50-stop CW+CCW AS5600 sweep (`1 rev`), build Fourier LUT (`h=1..8`, default `4`), save to STM32H7 Flash Sector 3 (`CAL_FLASH`), and activate in RAM (refused unless all axes are idle) |
-| `lut_status [axis]` | Show STM32H7 Flash Sector 3 (`0x08060000`) append-only slot metadata and active RAM LUT CRC32/monotonicity |
-| `lut_clear <axis\|all>` | Clear one axis (append-only RMW) or erase Sector 3 (`all`) and disable RAM LUT (refused unless all axes are idle) |
+| `cal_lut <axis> [h]` | Run 50-stop CW+CCW AS5600 sweep (`1 rev`), build Fourier LUT (`h=1..8`, default `4`), save to STM32H7 Flash Sector 3 (`CAL_FLASH`), and activate in RAM (refused unless all axes are idle; emits `[CAL_LUT] <ax>: DONE ...` or `ERR ...`) |
+| `lut_status [axis]` | Show STM32H7 Flash Sector 3 (`0x08060000`) append-only slot metadata, active RAM LUT CRC32/monotonicity, and `vel_dps` (`[LUT]` `key=value` format) |
+| `lut_clear <axis\|all>` | Clear one axis (append-only RMW) or erase Sector 3 (`all`) and disable RAM LUT (refused unless all axes are idle; emits `[CAL_LUT] <ax\|all>: OK\|ERR action=clear err=...`) |
 
 ---
 

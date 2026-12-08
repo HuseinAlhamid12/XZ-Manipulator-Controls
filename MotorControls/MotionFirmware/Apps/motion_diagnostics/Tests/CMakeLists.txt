@@ -26,9 +26,10 @@ add_library(motion_app STATIC
     ../Src/uart_transport.c
     ../Src/homing.c
     ../Src/motion_executor.c
-    ../Src/command_dispatch.c)
+    ../Src/command_dispatch.c
+    ../../../../Drivers/AS5600/src/as5600_observer.c)
 target_link_libraries(motion_app PUBLIC m)
-target_include_directories(motion_app PUBLIC ../Inc)
+target_include_directories(motion_app PUBLIC ../Inc ../../../../Drivers/AS5600/include)
 target_compile_options(motion_app PUBLIC
     -Wall -Wextra -Werror -Wconversion -Wsign-conversion -UNDEBUG)
 if(MOTION_SANITIZERS_SUPPORTED)

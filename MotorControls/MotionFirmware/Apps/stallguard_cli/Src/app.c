@@ -903,11 +903,12 @@ static void print_encoder(uint8_t ax) {
     return;
   }
   console_printf(
-      "  AS5600 %c: %s, last %s, raw %u (uncal %u), counts %ld, STATUS 0x%02X (%s%s%s), "
+      "  AS5600 %c: %s, last %s, raw %u (uncal %u), counts %ld, vel %.2f deg/s, STATUS 0x%02X (%s%s%s), "
       "AGC %u, magnitude %u, lut %s (crc 0x%08lX), errors %lu, recoveries %lu, epoch %lu\r\n",
       axis_name(ax), ei->healthy ? "healthy" : "NOT healthy",
       encoder_result_name(ei->last_result), (unsigned)ei->raw,
-      (unsigned)ei->raw_uncal, (long)ei->counts, (unsigned)ei->status,
+      (unsigned)ei->raw_uncal, (long)ei->counts, (double)ei->vel_dps,
+      (unsigned)ei->status,
       (ei->status & AS5600_STATUS_MAGNET_FOUND) ? "magnet" : "NO magnet",
       (ei->status & AS5600_STATUS_MAGNET_LOW) ? ", weak" : "",
       (ei->status & AS5600_STATUS_MAGNET_HIGH) ? ", strong" : "",
@@ -1126,7 +1127,7 @@ static void cmd_cal_lut(int argc, char *argv[]) {
   r = as5600_lut_build_cw_ccw(&lut, ref_deg, cw_raw, ccw_raw, CAL_LUT_STOPS,
                               0, (uint8_t)harmonics, &metrics);
   if ((r != AS5600_OK) || !as5600_lut_is_monotone(&lut)) {
-    console_printf("[CAL_LUT] %c: LUT build rejected (err=%d, monotone=%d)\r\n",
+    console_printf("[CAL_LUT] %c: ERR reason=build_rejected err=%d monotone=%d\r\n",
                    axis_name(ax), (int)r, (int)as5600_lut_is_monotone(&lut));
     return;
   }
@@ -1159,10 +1160,10 @@ static void cmd_lut_status(int argc, char *argv[]) {
     }
   }
   (void)as5600_lut_store_inspect(as5600_stm32_flash_ops(), &sinfo);
-  console_printf("Flash Sector 3 (0x%08lX): %s, slot=%lu/%lu, axis_mask=0x%02X, seq=%lu, "
-                 "x_saved=%d, z_saved=%d\r\n",
+  console_printf("[LUT] sector3 addr=0x%08lX state=%s slot=%lu/%lu axis_mask=0x%02X seq=%lu "
+                 "x_saved=%d z_saved=%d\r\n",
                  (unsigned long)AS5600_STM32H7_CAL_FLASH_ADDR,
-                 sinfo.record_valid ? "VALID" : "EMPTY/INVALID",
+                 sinfo.record_valid ? "VALID" : "EMPTY",
                  (unsigned long)sinfo.active_slot,
                  (unsigned long)sinfo.total_slots,
                  (unsigned)sinfo.axis_mask, (unsigned long)sinfo.seq,
@@ -1176,12 +1177,13 @@ static void cmd_lut_status(int argc, char *argv[]) {
     if (ei == NULL) {
       continue;
     }
-    console_printf("  axis %c (store_slot %u): active=%s, src=%s, crc=0x%08lX, monotone=%d\r\n",
+    console_printf("[LUT] axis=%c store_slot=%u active=%s src=%s crc=0x%08lX monotone=%d vel_dps=%.2f\r\n",
                    axis_name(ax), (unsigned)encoder_store_axis(ax),
                    ei->lut_valid ? "yes" : "no",
                    encoder_lut_source_name(ei->lut_source),
                    (unsigned long)ei->lut_crc32,
-                   ei->lut_valid ? (int)as5600_lut_is_monotone(encoder_lut_get(ax)) : 0);
+                   ei->lut_valid ? (int)as5600_lut_is_monotone(encoder_lut_get(ax)) : 0,
+                   (double)ei->vel_dps);
   }
 }
 
@@ -1202,8 +1204,8 @@ static void cmd_lut_clear(int argc, char *argv[]) {
     for (ax = 0U; ax < APP_AXIS_COUNT; ax++) {
       encoder_lut_clear_ram(ax);
     }
-    console_printf("[CAL_LUT] cleared ALL axes from Flash Sector 3 (err=%d)\r\n",
-                   (int)err);
+    console_printf("[CAL_LUT] all: %s action=clear err=%d\r\n",
+                   (err == AS5600_OK) ? "OK" : "ERR", (int)err);
     return;
   }
   ax_i = parse_axis(argv[1]);
@@ -1212,10 +1214,10 @@ static void cmd_lut_clear(int argc, char *argv[]) {
     return;
   }
   if (encoder_lut_clear((uint8_t)ax_i, &err)) {
-    console_printf("[CAL_LUT] %c: cleared from Flash Sector 3 and RAM\r\n",
+    console_printf("[CAL_LUT] %c: OK action=clear err=0\r\n",
                    axis_name((uint8_t)ax_i));
   } else {
-    console_printf("[CAL_LUT] %c: Flash clear failed (err=%d), RAM LUT disabled\r\n",
+    console_printf("[CAL_LUT] %c: ERR action=clear err=%d\r\n",
                    axis_name((uint8_t)ax_i), (int)err);
   }
 }

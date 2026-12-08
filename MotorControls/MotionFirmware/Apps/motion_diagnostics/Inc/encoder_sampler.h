@@ -2,6 +2,7 @@
 #define ENCODER_SAMPLER_H
 #include "encoder_unwrap.h"
 #include "motion_config.h"
+#include "as5600_observer.h"
 #include "diag_record.h"
 #define ENCODER_CONF_MASK 0x3FFFU
 #define ENCODER_CONF_EXPECTED 0x0300U
@@ -15,6 +16,8 @@ typedef struct {
 } encoder_io_t;
 typedef struct {
     enc_unwrap_t unwrap;
+    as5600_observer_t observer;
+    float vel_dps;
     uint16_t raw, conf, health_age_ms;
     uint8_t status, agc;
     uint32_t timestamp_us, health_us, last_poll_us, last_health_us, max_gap_us, status_gap_us;
@@ -34,4 +37,5 @@ void encoder_sampler_health(encoder_sample_t *, bool, uint8_t, uint8_t, uint32_t
 void encoder_sampler_config(encoder_sample_t *, bool, uint16_t readback);
 bool encoder_sampler_reseed(encoder_sampler_t *, uint8_t);
 bool encoder_sampler_fresh(const encoder_sample_t *, uint32_t);
+float encoder_sampler_vel_dps(const encoder_sample_t *);
 #endif

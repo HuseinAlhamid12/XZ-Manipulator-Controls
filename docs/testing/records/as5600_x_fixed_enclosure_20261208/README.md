@@ -126,6 +126,7 @@ uv run --with rerun-sdk==0.39.0 rerun docs\testing\records\as5600_x_fixed_enclos
 ```
 
 ---
+
 ## 4. Hardware-Pending Verification Checklist
 
 The following items are implemented, host-tested (mock HAL), and cross-compiled for STM32H723, and remain to be measured on physical hardware once the Octopus Pro bench is connected:

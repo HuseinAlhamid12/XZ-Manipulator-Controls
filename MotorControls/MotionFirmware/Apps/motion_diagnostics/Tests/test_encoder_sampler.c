@@ -32,5 +32,23 @@ int main(void)
     sim.encoders.axis[0].unwrap.total_counts=INT32_MAX;sim.raw[0]=1U;
     sim.now+=2000U;encoder_sampler_poll(&sim.encoders,false);
     assert(!sim.encoders.axis[0].valid && sim.encoders.axis[0].unwrap.total_counts==INT32_MAX);
+    /* Verify wired 2nd-order PLL observer tracks constant-rate rotation (~360 deg/s = 4096 cnt/s) */
+    {
+        encoder_sample_t obs_s = {0};
+        uint32_t t_us = 1000U;
+        encoder_sampler_config(&obs_s, true, 0x0300U);
+        encoder_sampler_health(&obs_s, true, 32U, 64U, t_us);
+        assert(encoder_sampler_accept(&obs_s, 0U, t_us, 4000U));
+        assert(encoder_sampler_vel_dps(&obs_s) == 0.0f);
+        for (uint32_t k = 1U; k <= 100U; ++k) {
+            const uint16_t raw_k = (uint16_t)((k * 8U) & 0x0FFFU); /* 8 cnt / 2ms = 4000 cnt/s = 351.56 deg/s */
+            t_us += 2000U;
+            if ((k % 8U) == 0U) {
+                encoder_sampler_health(&obs_s, true, 32U, 64U, t_us);
+            }
+            assert(encoder_sampler_accept(&obs_s, raw_k, t_us, 4000U));
+        }
+        assert(encoder_sampler_vel_dps(&obs_s) > 345.0f && encoder_sampler_vel_dps(&obs_s) < 358.0f);
+    }
     return 0;
 }
