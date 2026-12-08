@@ -35,6 +35,7 @@ static uint8_t prev_home_axis;
 static int64_t home_start_counts[2][2];
 static uint32_t prev_rejected;
 static uint32_t prev_command_seq;
+static float peak_vel_dps[2];
 static void rx_dma_error(DMA_HandleTypeDef *);
 static void tx_dma_error(DMA_HandleTypeDef *);
 
@@ -472,19 +473,31 @@ static void monitor_diagnostics(void) {
                    (unsigned)motion_default_config.bounds_confirmed);
   }
 
-  if (!executor.active && executor.result.command_seq != 0U &&
-      executor.result.command_seq != prev_command_seq) {
+  if (executor.active) {
+    for (uint8_t ax = 0U; ax < 2U; ++ax) {
+      const float v = encoder_sampler_vel_dps(&encoders.axis[ax]);
+      const float av = (v < 0.0f) ? -v : v;
+      if (av > peak_vel_dps[ax]) {
+        peak_vel_dps[ax] = av;
+      }
+    }
+  } else if (executor.result.command_seq != 0U &&
+             executor.result.command_seq != prev_command_seq) {
+    const long vx10 = (long)(peak_vel_dps[AXIS_X] * 10.0f + 0.5f);
+    const long vz10 = (long)(peak_vel_dps[AXIS_Z] * 10.0f + 0.5f);
     prev_command_seq = executor.result.command_seq;
     console_printf(
         "[PICK] cmd_seq=%lu obj=%u x=%d(0.1mm) phases=%u status=0x%08lX "
-        "vel_x=%.1f vel_z=%.1f(deg/s)\n",
+        "peak_vel_x=%ld.%ld peak_vel_z=%ld.%ld(deg/s)\n",
         (unsigned long)executor.result.command_seq,
         (unsigned)executor.result.command.obj_id,
         (int)executor.result.command.x_01mm,
         (unsigned)executor.result.phase_count,
         (unsigned long)executor.result.status_bits,
-        (double)encoder_sampler_vel_dps(&encoders.axis[AXIS_X]),
-        (double)encoder_sampler_vel_dps(&encoders.axis[AXIS_Z]));
+        vx10 / 10L, vx10 % 10L,
+        vz10 / 10L, vz10 % 10L);
+    peak_vel_dps[AXIS_X] = 0.0f;
+    peak_vel_dps[AXIS_Z] = 0.0f;
   }
 }
 
