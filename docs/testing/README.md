@@ -18,7 +18,9 @@ Direktori ini berisi matriks perencanaan, skenario uji, lembar data pengukuran, 
   Studi diagnostik AS5600 Tahap 2 (penyesuaian airgap manual sumbu X, `AGC=121–123`, `ML=0`, margin termal rendah).
 - **[`records/as5600_x_fixed_enclosure_20261208/README.md`](records/as5600_x_fixed_enclosure_20261208/README.md)**:  
   Studi diagnostik AS5600 Tahap 3 (enclosure 3D-print baru sumbu X, `AGC=36–38`, `ML=0`, 4/4 PASS, serta perbandingan 3 tahap airgap + analisis FFT/PSD MATLAB R2025b).
-- **[`test_methodology.md`](test_methodology.md)**: Hierarki pengujian V-model (Level 1–4) serta perintah verifikasi otomatis; prosedur verifikasi firmware dan rencana uji bangku juga dirangkum pada [bagian 7 desain motion diagnostics](../architecture/motion_diagnostics_design.md#7-verification-and-bench-plan).
+- **[`records/as5600_post_lut_verified_20261208/README.md`](records/as5600_post_lut_verified_20261208/README.md)**:  
+  Verifikasi empiris pasca-kalibrasi LUT Flash Sektor 3 (`0x52123795` pada X → `±0.0117 mm`, `0x9ED869BB` pada Z → `±0.0019 mm`), tracking kecepatan PLL 20 Hz (`−900..+900 deg/s`), benchmark I²C konkuren Mode D (`304 µs`), serta dashboard Rerun empiris 2-act.
+- **[`test_methodology.md`](test_methodology.md)**: Hierarki pengujian V-model (Level 1–4), kebijakan transport akuisisi data **SEGGER RTT vs. UART**, serta perintah verifikasi otomatis; prosedur verifikasi firmware dan rencana uji bangku juga dirangkum pada [bagian 7 desain motion diagnostics](../architecture/motion_diagnostics_design.md#7-verification-and-bench-plan).
 
 ---
 
@@ -41,9 +43,10 @@ Nilai pada tabel berikut adalah target perencanaan, bukan kriteria penerimaan te
 
 ---
 
-## 3. Referensi Verifikasi
+## 3. Referensi Verifikasi & Kebijakan Transport Data
 
-Untuk prosedur verifikasi firmware dan rencana uji perangkat keras, lihat [desain motion diagnostics, bagian 7](../architecture/motion_diagnostics_design.md#7-verification-and-bench-plan). Matriks pengujian kasus nyata dan lembar pengukurannya tetap berada di workbook di atas.
+- Untuk prosedur verifikasi firmware dan rencana uji perangkat keras, lihat [desain motion diagnostics, bagian 7](../architecture/motion_diagnostics_design.md#7-verification-and-bench-plan). Matriks pengujian kasus nyata dan lembar pengukurannya tetap berada di workbook di atas.
+- **Pemisahan Transport (SEGGER RTT vs. UART):** Seluruh akuisisi data berkecepatan tinggi / *near-real-time* (500 Hz+ kurva encoder bergerak, kecepatan PLL, trace StallGuard4, error *closed-loop*, FFT noise) **wajib menggunakan SEGGER RTT Channel 1 biner (`rtt-bridge`)** atau Scrutiny RTT agar tidak terbatasi oleh baudrate UART. **UART (`COM11`)** dan cerminan ASCII-nya (**RTT Channel 0**) hanya digunakan untuk CLI diagnostik yang terbaca manusia serta protokol biner 18-byte `VisionSystem` (`0xAA 0x55`) — lihat [`test_methodology.md` §3](test_methodology.md#3-data-capture--telemetry-transport-policy-segger-rtt-vs-uart).
 
 ---
 
@@ -82,4 +85,4 @@ cmake --build MotorControls\Drivers\TMC2240-Driver\Tests\build-host
 ctest --test-dir MotorControls\Drivers\TMC2240-Driver\Tests\build-host --output-on-failure
 ```
 
-> **Next Bench Steps (Hardware-Pending):** See [`records/as5600_x_fixed_enclosure_20261208/README.md` §4](records/as5600_x_fixed_enclosure_20261208/README.md#4-hardware-pending-verification-checklist) for the ordered STM32H723 on-target verification checklist (concurrent `I2C1`/`I2C4` timing, `cal_lut` + Sector 3 Flash persistence, and PLL velocity telemetry).
+> **Next Steps (Assembled Machine Commissioning):** Seluruh checklist bangku AS5600 (I²C konkuren Mode D, kalibrasi LUT Flash Sektor 3, dan tracking kecepatan PLL 20 Hz) telah terverifikasi pada [`records/as5600_post_lut_verified_20261208/README.md`](records/as5600_post_lut_verified_20261208/README.md). Langkah berikutnya setelah perakitan mekanik penuh adalah menambahkan telemetri biner **SEGGER RTT Channel 1 (500 Hz)**, menjalankan commissioning berbeban (homing StallGuard4, repeatability, tracking *closed-loop*), dan mengintegrasikan sumbu $\theta$ + gripper + `VisionSystem`.

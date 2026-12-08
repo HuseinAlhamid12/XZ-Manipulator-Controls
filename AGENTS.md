@@ -19,6 +19,10 @@ The **`VisionSystem/`** technical overhaul and alignment with the thesis specifi
    - **Portability:** Keep all `.bat` launchers in `VisionSystem/06_Launchers/` and `TEST_OFFLINE.bat` free of hardcoded laptop paths (`C:\Users\HUSEN\...` or fixed `.conda\envs\` paths).
 3. **Automated Test Requirement:**  
    Run `VisionSystem/tests/verify_vision_system.py` (and `uv run --project VisionSystem pytest VisionSystem\tests`) after edits affecting vision math, UART framing, tracking, launchers, or ESP32 firmware.
+4. **High-Speed & Near-Real-Time Hardware Data Capture (SEGGER RTT vs. UART):**  
+   - **Always use SEGGER RTT** (dedicated binary **RTT Channel 1** with `SEGGER_RTT_MODE_NO_BLOCK_SKIP` via `rtt-bridge`, or Scrutiny RTT datalogging) for any high-speed or near-real-time hardware data capture (500 Hz+ continuous encoder trajectories, PLL velocity sweeps, StallGuard4 traces, closed-loop tracking error, or FFT noise sweeps).
+   - **Never poll ASCII CLI commands (`diag`, `enc`, `status`) over UART** to record moving-axis waveforms or high-rate bench datasets — UART request/response caps capture at ~20 Hz and misses most of the motion trajectory.
+   - **Reserve UART (`COM11`)** strictly for user-viewable interactive CLI diagnostics, static/point-by-point checks, and the `VisionSystem` 18-byte binary protocol (`0xAA 0x55`). Note that **RTT Channel 0** mirrors UART ASCII console output and is intentionally throttled for UART bandwidth; high-rate binary streaming must live on **RTT Channel 1** completely decoupled from UART.
 
 
 # This is the Embedded Developer toolchains and Setups (ignore if you're not developing embedded systems or TinyML/Edge AI firmware or MotorControls).

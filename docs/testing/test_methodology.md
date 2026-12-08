@@ -35,7 +35,7 @@ To ensure system reliability before full-speed conveyor integration, the verific
 - **AS5600 Magnetic Encoder Driver:**
   - Fast-read register integrity, magnet status diagnostics (`MD`, `ML`, `MH`), noise variance measurement at standstill.
   - Test harness located at [`MotorControls/Drivers/AS5600/tests/`](../../MotorControls/Drivers/AS5600/tests).
-  - Empirical 3-stage bench characterization records: [`as5600_weak_magnet_baseline_20261206`](records/as5600_weak_magnet_baseline_20261206/README.md) → [`as5600_x_marginal_gap_20261208`](records/as5600_x_marginal_gap_20261208/README.md) → [`as5600_x_fixed_enclosure_20261208`](records/as5600_x_fixed_enclosure_20261208/README.md).
+  - Empirical 4-stage bench characterization records: [`as5600_weak_magnet_baseline_20261206`](records/as5600_weak_magnet_baseline_20261206/README.md) → [`as5600_x_marginal_gap_20261208`](records/as5600_x_marginal_gap_20261208/README.md) → [`as5600_x_fixed_enclosure_20261208`](records/as5600_x_fixed_enclosure_20261208/README.md) → [`as5600_post_lut_verified_20261208`](records/as5600_post_lut_verified_20261208/README.md).
 - **TMC2240 Stepper Driver:**
   - SPI communication verify (`IFCNT`, `GCONF`, `DRV_STATUS`).
   - Current scaling (`GLOBALSCALER`, `IHOLD_IRUN`) and microstep accuracy ($1/16$, $1/256$).
@@ -70,7 +70,23 @@ To ensure system reliability before full-speed conveyor integration, the verific
 
 ---
 
-## 3. Automated Test Execution Commands
+## 3. Data Capture & Telemetry Transport Policy (SEGGER RTT vs. UART)
+
+All hardware test campaigns must separate **high-rate real-time telemetry** from **interactive diagnostics / vision command transport**:
+
+| Transport | Intended Role | Rate / Behavior |
+| :--- | :--- | :--- |
+| **SEGGER RTT Channel 1 (Binary, `rtt-bridge`)** or **Scrutiny RTT** | **Mandatory** for high-speed / near-real-time motion data capture (continuous encoder trajectories, 20 Hz PLL velocity sweeps, StallGuard4 traces, closed-loop tracking residuals, FFT/PSD noise sweeps). | **500 Hz–1 kHz+** non-blocking (`SEGGER_RTT_MODE_NO_BLOCK_SKIP`) over J-Link SWD; `< 2 µs` SRAM write, zero CPU halt, completely decoupled from UART. |
+| **UART (`COM11`, 115,200 baud)** + **RTT Channel 0 (ASCII mirror)** | User-viewable interactive CLI diagnostics (`get`, `diag`, `home`, `jog`, `cal_lut`), static point-by-point checks, and the **18-byte binary `VisionSystem` protocol (`0xAA 0x55`)**. | Intentionally throttled (`4 Hz` status, `50 Hz` homing, `~20 Hz` on-demand CLI) so text output never saturates UART. **Do not** poll ASCII `diag` over UART to capture moving-axis waveforms. |
+
+Example headless high-speed capture directly into Rerun `.rrd` + `.jsonl`:
+```powershell
+rtt-bridge jlink --device STM32H723ZE --channel 1 --duration 15 --no-rerun --rrd build/capture.rrd --jsonl build/capture.jsonl --summary-json
+```
+
+---
+
+## 4. Automated Test Execution Commands
 
 See [`docs/testing/README.md`](README.md) for the complete host and firmware verification command matrix.
 
@@ -97,7 +113,7 @@ ctest --test-dir MotorControls\Drivers\AS5600\build-host --output-on-failure
 
 ---
 
-## 4. Test Matrix Tracking Sheet
+## 5. Test Matrix Tracking Sheet
 
 All quantitative measurements, sensor readings, motor current logs, and sorting success tallies are recorded in the official spreadsheet:  
 👉 [`Perencanaan_Test_Realcase_XZ_Manipulator_Lengkap.xlsx`](Perencanaan_Test_Realcase_XZ_Manipulator_Lengkap.xlsx)
