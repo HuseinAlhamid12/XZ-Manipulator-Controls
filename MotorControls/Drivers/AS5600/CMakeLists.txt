@@ -46,12 +46,13 @@ if(AS5600_ENABLE_COVERAGE)
     add_compile_options(-fprofile-instr-generate -fcoverage-mapping)
     add_link_options(-fprofile-instr-generate)
 endif()
-
-add_library(as5600 STATIC src/as5600.c)
+add_library(as5600 STATIC src/as5600.c src/as5600_lut.c src/as5600_observer.c)
 add_library(as5600::core ALIAS as5600)
 target_include_directories(as5600 PUBLIC include)
+if(NOT MSVC)
+    target_link_libraries(as5600 PUBLIC m)
+endif()
 as5600_strict_c(as5600)
-
 if(AS5600_BUILD_STM32_HAL)
     add_library(as5600_stm32_hal STATIC ports/stm32_hal/as5600_stm32_hal.c)
     target_include_directories(as5600_stm32_hal PUBLIC ports/stm32_hal)
@@ -80,6 +81,14 @@ if(AS5600_BUILD_TESTS)
     add_executable(as5600_test_core tests/test_core.c)
     target_link_libraries(as5600_test_core PRIVATE as5600)
 
+    add_executable(as5600_test_lut tests/test_lut.c)
+    target_link_libraries(as5600_test_lut PRIVATE as5600)
+    as5600_strict_c(as5600_test_lut)
+
+    add_executable(as5600_test_observer tests/test_observer.c)
+    target_link_libraries(as5600_test_observer PRIVATE as5600)
+    as5600_strict_c(as5600_test_observer)
+
     add_executable(as5600_test_ports
         tests/test_ports.c
         ports/stm32_hal/as5600_stm32_hal.c
@@ -101,13 +110,15 @@ if(AS5600_BUILD_TESTS)
     endforeach()
 
     add_test(NAME core COMMAND as5600_test_core)
+    add_test(NAME lut COMMAND as5600_test_lut)
+    add_test(NAME observer COMMAND as5600_test_observer)
     add_test(NAME ports COMMAND as5600_test_ports)
     add_test(NAME concurrency COMMAND as5600_test_concurrency)
-    set_tests_properties(core ports concurrency PROPERTIES TIMEOUT 90)
+    set_tests_properties(core lut observer ports concurrency PROPERTIES TIMEOUT 90)
 
     if(AS5600_ENABLE_COVERAGE)
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/profiles")
-        foreach(test_name IN ITEMS core ports concurrency)
+        foreach(test_name IN ITEMS core lut observer ports concurrency)
             set_tests_properties(${test_name} PROPERTIES
                 ENVIRONMENT "LLVM_PROFILE_FILE=${CMAKE_CURRENT_BINARY_DIR}/profiles/${test_name}.profraw"
             )

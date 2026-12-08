@@ -1,0 +1,46 @@
+{
+  "source_csv": "docs/testing/records/as5600_x_fixed_enclosure_20261208/phase1a_rotation_360.csv",
+  "harmonics": 6,
+  "axes": {
+    "x": {
+      "n_stops": 50,
+      "detected_sign": 1,
+      "inl_before_p2p_deg": 1.7631,
+      "inl_before_rms_deg": 0.4577,
+      "inl_before_half_mm": 0.09795,
+      "inl_after_int_p2p_deg": 0.2039,
+      "inl_after_int_rms_deg": 0.047,
+      "inl_after_int_half_mm": 0.01133,
+      "inl_after_q4_p2p_deg": 0.1782,
+      "inl_after_q4_rms_deg": 0.0458,
+      "reduction_p2p_x": 8.65,
+      "heldout_cv_p2p_deg": 0.2039,
+      "heldout_cv_rms_deg": 0.0507,
+      "fwd_rev_hyst_rms_deg": 0.128,
+      "monotone_q4": true,
+      "monotone_int": true,
+      "min_step_q4": 15,
+      "crc32_hex": "0xD4F08015"
+    },
+    "z": {
+      "n_stops": 50,
+      "detected_sign": 1,
+      "inl_before_p2p_deg": 1.0055,
+      "inl_before_rms_deg": 0.2808,
+      "inl_before_half_mm": 0.01117,
+      "inl_after_int_p2p_deg": 0.2074,
+      "inl_after_int_rms_deg": 0.0543,
+      "inl_after_int_half_mm": 0.0023,
+      "inl_after_q4_p2p_deg": 0.1652,
+      "inl_after_q4_rms_deg": 0.0453,
+      "reduction_p2p_x": 4.85,
+      "heldout_cv_p2p_deg": 0.1828,
+      "heldout_cv_rms_deg": 0.0517,
+      "fwd_rev_hyst_rms_deg": 0.0824,
+      "monotone_q4": true,
+      "monotone_int": true,
+      "min_step_q4": 15,
+      "crc32_hex": "0x878D6C4D"
+    }
+  }
+}

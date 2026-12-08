@@ -39,7 +39,9 @@ import csv
 import json
 import math
 import re
+import struct
 import time
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -1717,6 +1719,838 @@ def cmd_compare(args: argparse.Namespace) -> int:
     print(f"[Compare] Wrote {out_dir / f'fig_compare_{ax_key}_before_vs_after.png'}")
     return 0
 
+# ---------------------------------------------------------------------------
+# Reproducible CW+CCW 256-bin Fourier LUT calibration & header export
+# ---------------------------------------------------------------------------
+
+AS5600_LUT_SIZE = 256
+AS5600_LUT_MAGIC = 0x41354C54  # "A5LT"
+AS5600_LUT_VERSION = 1
+
+
+def _wrap_signed_counts(diff: float) -> float:
+    return ((diff + 2048.0) % 4096.0) - 2048.0
+
+
+def _circ_mean_raw(values: list[int]) -> int:
+    import numpy as np
+
+    ang = np.asarray(values, dtype=float) * (2.0 * math.pi / COUNTS_PER_REV)
+    mean_ang = math.atan2(float(np.mean(np.sin(ang))), float(np.mean(np.cos(ang))))
+    return round((mean_ang % (2.0 * math.pi)) * (COUNTS_PER_REV / (2.0 * math.pi))) & 0x0FFF
+
+
+def _fit_fourier_lut(
+    ref_deg: list[float],
+    cw_raw: list[int],
+    ccw_raw: list[int],
+    harmonics: int,
+) -> dict[str, Any]:
+    """Fit 256-bin Q4 Fourier-smoothed LUT matching MotorControls/Drivers/AS5600/src/as5600_lut.c."""
+    import numpy as np
+
+    n = len(ref_deg)
+    if n < 16 or n <= 2 * harmonics + 1:
+        raise ValueError(f"Need > {2 * harmonics + 1} stops (got {n})")
+
+    # Auto-detect encoder sign
+    dot = 0.0
+    for i in range(1, n):
+        d_ref = ref_deg[i] - ref_deg[i - 1]
+        d_raw = _wrap_signed_counts(float((cw_raw[i] & 0xFFF) - (cw_raw[i - 1] & 0xFFF)))
+        dot += d_ref * d_raw
+    sign = -1 if dot < 0.0 else 1
+
+    meas = np.empty(n, dtype=float)
+    hyst_sq = 0.0
+    for i in range(n):
+        c = float(cw_raw[i] & 0xFFF)
+        r = float(ccw_raw[i] & 0xFFF)
+        delta = _wrap_signed_counts(r - c)
+        hyst_sq += delta * delta
+        meas[i] = (c + 0.5 * delta) % COUNTS_PER_REV
+
+    ref_cnt = np.asarray(ref_deg, dtype=float) * (COUNTS_PER_REV / 360.0)
+    exp = meas[0] + sign * (ref_cnt - ref_cnt[0])
+    err = np.array([_wrap_signed_counts(m - e) for m, e in zip(meas, exp)], dtype=float)
+    err -= float(np.mean(err))
+
+    # Design matrix in measured-angle space: [1, cos(k*phi), sin(k*phi)]
+    phi = meas * (2.0 * math.pi / COUNTS_PER_REV)
+    cols = [np.ones(n, dtype=float)]
+    for k in range(1, harmonics + 1):
+        cols.append(np.cos(k * phi))
+        cols.append(np.sin(k * phi))
+    design = np.column_stack(cols)
+    coeff, *_ = np.linalg.lstsq(design, err, rcond=None)
+
+    # Bake 256-entry Q4 table (0, 16, ..., 4080)
+    offset_q4: list[int] = []
+    for b in range(AS5600_LUT_SIZE):
+        theta = (b * 16.0) * (2.0 * math.pi / COUNTS_PER_REV)
+        val = float(coeff[0])
+        for k in range(1, harmonics + 1):
+            val += float(coeff[2 * k - 1]) * math.cos(k * theta)
+            val += float(coeff[2 * k]) * math.sin(k * theta)
+        scaled = val * 16.0
+        rounded = math.floor(scaled + 0.5) if scaled >= 0.0 else math.ceil(scaled - 0.5)
+        offset_q4.append(max(-32768, min(32767, int(rounded))))
+
+    def apply_q4(raw_cnt: int) -> int:
+        raw_m = raw_cnt & 0x0FFF
+        idx = raw_m >> 4
+        nxt = (idx + 1) & 0xFF
+        frac = raw_m & 0x0F
+        c0 = offset_q4[idx]
+        c1 = offset_q4[nxt]
+        interp = (c0 << 4) + (c1 - c0) * frac
+        corr_q4 = (interp + 8) >> 4 if interp >= 0 else -((-interp + 8) >> 4)
+        return ((raw_m << 4) - corr_q4) & 0xFFFF
+
+    def apply_int12(raw_cnt: int) -> int:
+        q4 = apply_q4(raw_cnt)
+        return ((q4 + 8) >> 4) & 0x0FFF
+
+    # Strict monotonicity check across all 4096 counts (Q4 and int12)
+    min_step_q4 = 65536
+    min_step_int = 4096
+    for raw_i in range(4096):
+        a0 = apply_q4(raw_i)
+        a1 = apply_q4((raw_i + 1) & 0x0FFF)
+        dq4 = ((a1 - a0 + 32768) % 65536) - 32768
+        if dq4 < min_step_q4:
+            min_step_q4 = dq4
+        i0 = apply_int12(raw_i)
+        i1 = apply_int12((raw_i + 1) & 0x0FFF)
+        di = ((i1 - i0 + 2048) % 4096) - 2048
+        if di < min_step_int:
+            min_step_int = di
+
+    corr_int = np.array([apply_int12(round(m) & 0xFFF) for m in meas], dtype=float)
+    corr_q4 = np.array([apply_q4(round(m) & 0xFFF) / 16.0 for m in meas], dtype=float)
+    e_after_int = np.array([_wrap_signed_counts(ci - ex) for ci, ex in zip(corr_int, exp)])
+    e_after_int -= float(np.mean(e_after_int))
+    e_after_q4 = np.array([_wrap_signed_counts(cq - ex) for cq, ex in zip(corr_q4, exp)])
+    e_after_q4 -= float(np.mean(e_after_q4))
+
+    b_p2p_deg = float(np.max(err) - np.min(err)) * DEG_PER_COUNT
+    b_rms_deg = float(np.sqrt(np.mean(err**2))) * DEG_PER_COUNT
+    ai_p2p_deg = float(np.max(e_after_int) - np.min(e_after_int)) * DEG_PER_COUNT
+    ai_rms_deg = float(np.sqrt(np.mean(e_after_int**2))) * DEG_PER_COUNT
+    aq_p2p_deg = float(np.max(e_after_q4) - np.min(e_after_q4)) * DEG_PER_COUNT
+    aq_rms_deg = float(np.sqrt(np.mean(e_after_q4**2))) * DEG_PER_COUNT
+    hyst_rms_deg = math.sqrt(hyst_sq / n) * DEG_PER_COUNT
+
+    inl_before_mdeg = round(b_p2p_deg * 1000.0)
+    inl_after_mdeg = round(ai_p2p_deg * 1000.0)
+    packed = struct.pack(
+        "<IHBBII256h",
+        AS5600_LUT_MAGIC,
+        AS5600_LUT_VERSION,
+        harmonics,
+        1,
+        inl_before_mdeg,
+        inl_after_mdeg,
+        *offset_q4,
+    )
+    crc32 = zlib.crc32(packed) & 0xFFFFFFFF
+
+    return {
+        "harmonics": harmonics,
+        "detected_sign": sign,
+        "offset_q4": offset_q4,
+        "inl_before_p2p_deg": b_p2p_deg,
+        "inl_before_rms_deg": b_rms_deg,
+        "inl_after_int_p2p_deg": ai_p2p_deg,
+        "inl_after_int_rms_deg": ai_rms_deg,
+        "inl_after_q4_p2p_deg": aq_p2p_deg,
+        "inl_after_q4_rms_deg": aq_rms_deg,
+        "fwd_rev_hyst_rms_deg": hyst_rms_deg,
+        "inl_before_p2p_mdeg": inl_before_mdeg,
+        "inl_after_p2p_mdeg": inl_after_mdeg,
+        "crc32": crc32,
+        "min_step_q4": min_step_q4,
+        "min_step_int": min_step_int,
+        "monotone_q4": min_step_q4 > 0,
+        "monotone_int": min_step_int >= 0,
+        "e_before_deg": (err * DEG_PER_COUNT).tolist(),
+        "e_after_int_deg": (e_after_int * DEG_PER_COUNT).tolist(),
+        "e_after_q4_deg": (e_after_q4 * DEG_PER_COUNT).tolist(),
+        "apply_int12": apply_int12,
+        "meas": meas,
+        "exp": exp,
+    }
+
+
+def _format_c_lut_entry(sym_name: str, fit: dict[str, Any], axis_label: str) -> str:
+    lines = [
+        f"/* {axis_label}: H={fit['harmonics']}, INL P2P {fit['inl_before_p2p_deg']:.3f} deg -> "
+        f"{fit['inl_after_int_p2p_deg']:.3f} deg (CRC32=0x{fit['crc32']:08X}) */",
+        f"static const as5600_lut_t {sym_name} = {{",
+        "    .magic = AS5600_LUT_MAGIC,",
+        "    .version = AS5600_LUT_VERSION,",
+        f"    .harmonics = UINT8_C({fit['harmonics']}),",
+        "    .valid = UINT8_C(1),",
+        f"    .inl_before_p2p_mdeg = UINT32_C({fit['inl_before_p2p_mdeg']}),",
+        f"    .inl_after_p2p_mdeg = UINT32_C({fit['inl_after_p2p_mdeg']}),",
+        "    .offset_q4 = {",
+    ]
+    vals = fit["offset_q4"]
+    for row in range(0, AS5600_LUT_SIZE, 16):
+        chunk = ", ".join(f"{v:4d}" for v in vals[row : row + 16])
+        lines.append(f"        {chunk},")
+    lines.extend(
+        [
+            "    },",
+            f"    .crc32 = UINT32_C(0x{fit['crc32']:08X}),",
+            "};",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def cmd_calibrate_lut(args: argparse.Namespace) -> int:
+    """Build reproducible CW+CCW 256-bin LUTs, validate monotonicity + 50/50 CV, and export C header/plot/JSON."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    rec_dir = Path(args.dir)
+    csv_path = rec_dir / "phase1a_rotation_360.csv"
+    if not csv_path.exists():
+        raise FileNotFoundError(f"Missing {csv_path}")
+
+    harmonics = int(args.harmonics)
+    rows_by_axis: dict[str, dict[float, dict[str, list[int]]]] = {"x": {}, "z": {}}
+    with csv_path.open(newline="", encoding="utf-8") as f:
+        for r in csv.DictReader(f):
+            ax = r["axis"].strip().lower()
+            if ax not in rows_by_axis:
+                continue
+            deg = float(r["cmd_deg"])
+            if deg >= 360.0:
+                continue
+            rows_by_axis[ax].setdefault(deg, {"fwd": [], "rev": []})[
+                r["direction"].strip().lower()
+            ].append(int(r["raw"]))
+
+    fig, axes = plt.subplots(2, 2, figsize=(12.5, 7.5), dpi=180)
+    summary: dict[str, Any] = {
+        "source_csv": str(csv_path).replace("\\", "/"),
+        "harmonics": harmonics,
+        "axes": {},
+    }
+    fits: dict[str, dict[str, Any]] = {}
+
+    for row_idx, ax in enumerate(("x", "z")):
+        degs = sorted(rows_by_axis[ax].keys())
+        cw = [_circ_mean_raw(rows_by_axis[ax][d]["fwd"]) for d in degs]
+        ccw = [_circ_mean_raw(rows_by_axis[ax][d]["rev"]) for d in degs]
+        fit = _fit_fourier_lut(degs, cw, ccw, harmonics)
+        if not fit["monotone_q4"] or not fit["monotone_int"]:
+            raise RuntimeError(
+                f"Axis {ax}: LUT violated monotonicity "
+                f"(min_step_q4={fit['min_step_q4']}, min_step_int={fit['min_step_int']})"
+            )
+
+        # 50/50 held-out cross-validation: fit on even stops, score on unseen odd stops
+        even_idx = list(range(0, len(degs), 2))
+        odd_idx = list(range(1, len(degs), 2))
+        fit_cv = _fit_fourier_lut(
+            [degs[i] for i in even_idx],
+            [cw[i] for i in even_idx],
+            [ccw[i] for i in even_idx],
+            harmonics,
+        )
+        corr_odd = np.array(
+            [fit_cv["apply_int12"](round(fit["meas"][i]) & 0xFFF) for i in odd_idx],
+            dtype=float,
+        )
+        e_odd = np.array(
+            [_wrap_signed_counts(ci - fit["exp"][i]) for ci, i in zip(corr_odd, odd_idx)]
+        )
+        e_odd -= float(np.mean(e_odd))
+        cv_p2p_deg = float(np.max(e_odd) - np.min(e_odd)) * DEG_PER_COUNT
+        cv_rms_deg = float(np.sqrt(np.mean(e_odd**2))) * DEG_PER_COUNT
+
+        mm_per_deg = MM_PER_REV[ax] / 360.0
+        fits[ax] = fit
+        summary["axes"][ax] = {
+            "n_stops": len(degs),
+            "detected_sign": fit["detected_sign"],
+            "inl_before_p2p_deg": round(fit["inl_before_p2p_deg"], 4),
+            "inl_before_rms_deg": round(fit["inl_before_rms_deg"], 4),
+            "inl_before_half_mm": round(0.5 * fit["inl_before_p2p_deg"] * mm_per_deg, 5),
+            "inl_after_int_p2p_deg": round(fit["inl_after_int_p2p_deg"], 4),
+            "inl_after_int_rms_deg": round(fit["inl_after_int_rms_deg"], 4),
+            "inl_after_int_half_mm": round(0.5 * fit["inl_after_int_p2p_deg"] * mm_per_deg, 5),
+            "inl_after_q4_p2p_deg": round(fit["inl_after_q4_p2p_deg"], 4),
+            "inl_after_q4_rms_deg": round(fit["inl_after_q4_rms_deg"], 4),
+            "reduction_p2p_x": round(
+                fit["inl_before_p2p_deg"] / max(fit["inl_after_int_p2p_deg"], 1e-6), 2
+            ),
+            "heldout_cv_p2p_deg": round(cv_p2p_deg, 4),
+            "heldout_cv_rms_deg": round(cv_rms_deg, 4),
+            "fwd_rev_hyst_rms_deg": round(fit["fwd_rev_hyst_rms_deg"], 4),
+            "monotone_q4": fit["monotone_q4"],
+            "monotone_int": fit["monotone_int"],
+            "min_step_q4": fit["min_step_q4"],
+            "crc32_hex": f"0x{fit['crc32']:08X}",
+        }
+        print(
+            f"[LUT {ax.upper()}] H={harmonics}: "
+            f"Before {fit['inl_before_p2p_deg']:.3f} deg -> After(int12) {fit['inl_after_int_p2p_deg']:.3f} deg "
+            f"({summary['axes'][ax]['reduction_p2p_x']:.1f}x, CV={cv_p2p_deg:.3f} deg, "
+            f"Hyst={fit['fwd_rev_hyst_rms_deg']:.3f} deg, CRC=0x{fit['crc32']:08X}, monotone=OK)"
+        )
+
+        e_b = np.asarray(fit["e_before_deg"])
+        e_ai = np.asarray(fit["e_after_int_deg"])
+        e_aq = np.asarray(fit["e_after_q4_deg"])
+
+        ax0 = axes[row_idx, 0]
+        ax0.plot(degs, e_b, "o-", color="#d62728", lw=1.6, ms=3, label=f"Before LUT (P2P={np.ptp(e_b):.2f}°)")
+        ax0.plot(degs, e_ai, "s-", color="#1f77b4", lw=1.6, ms=3, label=f"After C LUT int12 (P2P={np.ptp(e_ai):.2f}°)")
+        ax0.plot(degs, e_aq, "--", color="#2ca02c", lw=1.3, label=f"After C LUT Q4 (P2P={np.ptp(e_aq):.2f}°)")
+        ax0.axhline(0, color="gray", lw=0.7, ls=":")
+        ax0.set_title(f"{ax.upper()}-Axis 360° INL: Before vs After 256-Bin LUT (H={harmonics})")
+        ax0.set_xlabel("Commanded Rotor Angle (deg)")
+        ax0.set_ylabel("Angular Residual e(θ) (deg)")
+        ax0.grid(True, alpha=0.3)
+        ax0.legend(fontsize=8.5)
+
+        ax1 = axes[row_idx, 1]
+        fft_b = np.abs(np.fft.rfft(e_b)) * 2.0 / len(e_b)
+        fft_a = np.abs(np.fft.rfft(e_ai)) * 2.0 / len(e_ai)
+        ks = np.arange(1, 9)
+        w = 0.36
+        ax1.bar(ks - w / 2, fft_b[1:9], width=w, color="#d62728", alpha=0.85, label="Before LUT")
+        ax1.bar(ks + w / 2, fft_a[1:9], width=w, color="#1f77b4", alpha=0.85, label="After C LUT (int12)")
+        ax1.set_title(f"{ax.upper()}-Axis Spatial Harmonics (H1-H8)")
+        ax1.set_xlabel("Spatial Harmonic Order (cycles / rev)")
+        ax1.set_ylabel("Amplitude (deg)")
+        ax1.set_xticks(ks)
+        ax1.grid(True, axis="y", alpha=0.3)
+        ax1.legend(fontsize=8.5)
+
+    plt.tight_layout()
+    out_plot = Path(args.out_plot) if args.out_plot else rec_dir / "fig_lut_calibration_sim.png"
+    out_plot.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_plot, dpi=180)
+    plt.close(fig)
+    print(f"[LUT] Wrote plot: {out_plot}")
+
+    out_json = Path(args.out_json) if args.out_json else rec_dir / "lut_calibration_sim.json"
+    out_json.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    print(f"[LUT] Wrote JSON: {out_json}")
+
+    if args.out_header:
+        out_hdr = Path(args.out_header)
+        out_hdr.parent.mkdir(parents=True, exist_ok=True)
+        header_text = "\n".join(
+            [
+                "/* Auto-generated by MotorControls/MotionFirmware/tools/as5600_magnet_study.py calibrate-lut",
+                f" * Source: {summary['source_csv']} (H={harmonics})",
+                " * Do not hand-edit; regenerate from the bench CSV.",
+                " */",
+                "#ifndef AS5600_LUT_DATA_H",
+                "#define AS5600_LUT_DATA_H",
+                "",
+                '#include "as5600_lut.h"',
+                "",
+                _format_c_lut_entry("AS5600_STAGE3_LUT_X", fits["x"], "X-axis Stage 3 (AGC=36-38)"),
+                "",
+                _format_c_lut_entry("AS5600_STAGE3_LUT_Z", fits["z"], "Z-axis Stage 3 (AGC=73)"),
+                "",
+                "#endif /* AS5600_LUT_DATA_H */",
+                "",
+            ]
+        )
+        out_hdr.write_text(header_text, encoding="utf-8")
+        print(f"[LUT] Wrote C header: {out_hdr}")
+    return 0
+
+
+# ---------------------------------------------------------------------------
+# Reproducible observer simulation (mirror of MotorControls/Drivers/AS5600/src/as5600_observer.c)
+# ---------------------------------------------------------------------------
+
+OBS_MIN_DT_S = 1.0e-5
+OBS_MAX_DT_S = 0.25
+OBS_NOMINAL_DT_S = 0.001
+OBS_BW_SWEEP_HZ = (10.0, 15.0, 20.0, 30.0, 50.0)
+OBS_HEADLINE_BW_HZ = 20.0
+OBS_WARMUP_SAMPLES = 100
+
+# Synthetic trapezoidal profile (fast_2.5rps from phase1b_multispeed_repeatability.csv)
+SIM_V_PEAK_RPS = 2.5
+SIM_ACCEL_RPS2 = 5.0
+SIM_DISTANCE_REV = 2.0  # long enough to include a 0.3 s cruise plateau at 2.5 rev/s
+SIM_REST_S = 0.2
+SIM_RATE_HZ = 1000.0
+
+
+def _obs_wrap_counts(diff: float) -> float:
+    """Mirror of wrap_pm_half_rev(): modulo into [-2048, +2048)."""
+    return diff - COUNTS_PER_REV * math.floor((diff + 2048.0) / COUNTS_PER_REV)
+
+
+class _ObserverMirror:
+    """Python mirror of as5600_observer_t (float64 instead of float32)."""
+
+    def __init__(self, bandwidth_hz: float, nominal_dt_s: float = OBS_NOMINAL_DT_S) -> None:
+        self.omega_n = 2.0 * math.pi * bandwidth_hz
+        self.turns = 0
+        self.pos_frac = 0.0
+        self.vel_cps = 0.0
+        self.seeded = False
+        self.alpha = 0.0
+        self.beta_over_dt = 0.0
+        self.cached_dt = 0.0
+        self._update_gains(nominal_dt_s)
+
+    def _update_gains(self, dt_s: float) -> None:
+        p = math.exp(-self.omega_n * dt_s)
+        self.alpha = 1.0 - p * p
+        self.beta_over_dt = (1.0 - p) * (1.0 - p) / dt_s
+        self.cached_dt = dt_s
+
+    def update(self, raw_counts: int, dt_s: float, accel_ff_cps2: float = 0.0) -> None:
+        meas = float(raw_counts & 0x0FFF)
+        if not self.seeded:
+            self.turns = 0
+            self.pos_frac = meas
+            self.vel_cps = 0.0
+            self.seeded = True
+            if abs(dt_s - self.cached_dt) > 1.0e-7:
+                self._update_gains(dt_s)
+            return
+        if abs(dt_s - self.cached_dt) > 1.0e-7:
+            self._update_gains(dt_s)
+        pos_pred = self.pos_frac + self.vel_cps * dt_s + 0.5 * accel_ff_cps2 * dt_s * dt_s
+        vel_pred = self.vel_cps + accel_ff_cps2 * dt_s
+        err = _obs_wrap_counts(meas - pos_pred)
+        pos_new = pos_pred + self.alpha * err
+        self.vel_cps = vel_pred + self.beta_over_dt * err
+        carry = math.floor(pos_new / COUNTS_PER_REV)
+        self.turns += carry
+        self.pos_frac = pos_new - carry * COUNTS_PER_REV
+
+
+def _run_observer(raw: Any, dt_s: Any, bandwidth_hz: float, accel_cps2: Any = None) -> Any:
+    """Return observer velocity (counts/s) for each sample; sample 0 seeds the observer."""
+    import numpy as np
+
+    obs = _ObserverMirror(bandwidth_hz)
+    out = np.zeros(len(raw), dtype=float)
+    for k in range(len(raw)):
+        a_ff = 0.0 if accel_cps2 is None else float(accel_cps2[k])
+        obs.update(int(raw[k]), float(dt_s[k]), a_ff)
+        out[k] = obs.vel_cps
+    return out
+
+
+def _finite_diff_cps(raw: Any, dt_s: Any) -> Any:
+    import numpy as np
+
+    diff = np.diff(np.asarray(raw, dtype=float))
+    diff = diff - COUNTS_PER_REV * np.floor((diff + 2048.0) / COUNTS_PER_REV)
+    out = np.zeros(len(raw), dtype=float)
+    out[1:] = diff / np.asarray(dt_s, dtype=float)[1:]
+    return out
+
+
+def _load_observer_samples(path: Path) -> dict[str, dict[str, Any]]:
+    """Load enc_noise sample records per axis (largest trial), tolerant of truncated JSONL lines."""
+    import numpy as np
+
+    per_axis: dict[str, dict[Any, list[tuple[int, int]]]] = {}
+    n_bad = 0
+    with path.open("r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                n_bad += 1
+                continue
+            if not isinstance(rec, dict) or rec.get("kind") != "sample":
+                continue
+            axis = rec.get("axis")
+            if axis not in ("x", "z") or "t_us" not in rec or "raw" not in rec:
+                continue
+            per_axis.setdefault(axis, {}).setdefault(rec.get("trial_id"), []).append(
+                (int(rec["t_us"]), int(rec["raw"]) & 0x0FFF)
+            )
+    out: dict[str, dict[str, Any]] = {}
+    for axis, trials in per_axis.items():
+        trial_id, rows = max(trials.items(), key=lambda kv: len(kv[1]))
+        t_us = np.array([r[0] for r in rows], dtype=np.int64)
+        raw = np.array([r[1] for r in rows], dtype=np.int64)
+        dt_s = np.full(len(rows), OBS_NOMINAL_DT_S, dtype=float)
+        n_fallback = 0
+        for k in range(1, len(rows)):
+            d = (int(t_us[k]) - int(t_us[k - 1])) * 1.0e-6
+            if d <= 0.0 or d < OBS_MIN_DT_S or d > OBS_MAX_DT_S:
+                n_fallback += 1
+            else:
+                dt_s[k] = d
+        out[axis] = {
+            "trial_id": trial_id,
+            "t_us": t_us,
+            "raw": raw,
+            "dt_s": dt_s,
+            "n_dt_fallback": n_fallback,
+            "n_skipped_lines": n_bad,
+        }
+    return out
+
+
+def _standstill_stats(
+    axis: str, raw: Any, dt_s: Any
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return (JSON-able stats, velocity traces in deg/s) for one axis standstill capture."""
+    import numpy as np
+
+    mm_per_deg = MM_PER_REV[axis] / 360.0
+    cps_to_dps = DEG_PER_COUNT
+    sl = slice(OBS_WARMUP_SAMPLES, None)
+
+    def stats(v_cps: Any) -> dict[str, float]:
+        v_dps = np.asarray(v_cps, dtype=float)[sl] * cps_to_dps
+        rms = float(np.sqrt(np.mean(v_dps**2)))
+        peak = float(np.max(np.abs(v_dps)))
+        return {
+            "rms_dps": rms,
+            "rms_mmps": rms * mm_per_deg,
+            "peak_dps": peak,
+            "peak_mmps": peak * mm_per_deg,
+        }
+
+    fd_cps = _finite_diff_cps(raw, dt_s)
+    traces: dict[str, Any] = {"fd": fd_cps * cps_to_dps}
+    fd_stats = stats(fd_cps)
+    obs_stats: dict[str, Any] = {}
+    for bw in OBS_BW_SWEEP_HZ:
+        v_cps = _run_observer(raw, dt_s, bw)
+        traces[f"pll_{bw:g}"] = v_cps * cps_to_dps
+        s = stats(v_cps)
+        s["rms_suppression_x"] = fd_stats["rms_dps"] / s["rms_dps"]
+        s["peak_suppression_x"] = fd_stats["peak_dps"] / s["peak_dps"]
+        obs_stats[f"{bw:g}"] = s
+    raw_f = np.asarray(raw, dtype=float)
+    ref = float(raw_f[0])
+    mean_counts = ref + float(np.mean([_obs_wrap_counts(float(r) - ref) for r in raw_f]))
+    spread = [_obs_wrap_counts(float(r) - mean_counts) for r in raw_f]
+    stats_out = {
+        "n_samples": len(raw_f),
+        "warmup_samples_discarded": OBS_WARMUP_SAMPLES,
+        "raw_std_counts": float(np.std(spread)),
+        "raw_peak_to_peak_counts": float(np.max(raw_f) - np.min(raw_f)),
+        "dt_ms_mean": float(np.mean(dt_s[1:]) * 1e3),
+        "dt_ms_min": float(np.min(dt_s[1:]) * 1e3),
+        "dt_ms_max": float(np.max(dt_s[1:]) * 1e3),
+        "raw_finite_difference": fd_stats,
+        "pll": obs_stats,
+    }
+    return stats_out, traces
+
+
+def _trapezoid_profile(t: Any) -> tuple[Any, Any, Any, dict[str, float]]:
+    """True position (rev), velocity (rev/s), acceleration (rev/s^2) of 0->v->0 trapezoid with rest padding."""
+    import numpy as np
+
+    v, a, dist = SIM_V_PEAK_RPS, SIM_ACCEL_RPS2, SIM_DISTANCE_REV
+    t_acc = v / a
+    d_acc = 0.5 * a * t_acc**2
+    t_cruise = (dist - 2.0 * d_acc) / v
+    if t_cruise < 0.0:
+        raise ValueError("SIM_DISTANCE_REV too short for a trapezoid at SIM_V_PEAK_RPS")
+    t0 = SIM_REST_S
+    t1 = t0 + t_acc
+    t2 = t1 + t_cruise
+    t3 = t2 + t_acc
+    tt = np.asarray(t, dtype=float)
+    pos = np.zeros_like(tt)
+    vel = np.zeros_like(tt)
+    acc = np.zeros_like(tt)
+    m = (tt >= t0) & (tt < t1)
+    pos[m] = 0.5 * a * (tt[m] - t0) ** 2
+    vel[m] = a * (tt[m] - t0)
+    acc[m] = a
+    m = (tt >= t1) & (tt < t2)
+    pos[m] = d_acc + v * (tt[m] - t1)
+    vel[m] = v
+    m = (tt >= t2) & (tt < t3)
+    tau = tt[m] - t2
+    pos[m] = d_acc + v * t_cruise + v * tau - 0.5 * a * tau**2
+    vel[m] = v - a * tau
+    acc[m] = -a
+    pos[tt >= t3] = dist
+    return pos, vel, acc, {"t_accel_start": t0, "t_cruise_start": t1, "t_decel_start": t2, "t_decel_end": t3}
+
+
+def _ramp_metrics(
+    axis: str, t: Any, v_est_dps: Any, v_true_dps: Any, ph: dict[str, float]
+) -> dict[str, float]:
+    import numpy as np
+
+    mm_per_deg = MM_PER_REV[axis] / 360.0
+    err = v_est_dps - v_true_dps
+    mov = (t >= ph["t_accel_start"]) & (t < ph["t_decel_end"])
+    # Accel plateau: skip the first 0.1 s of settling after the acceleration step.
+    acc_m = (t >= ph["t_accel_start"] + 0.1) & (t < ph["t_cruise_start"])
+    dec_m = (t >= ph["t_decel_start"] + 0.1) & (t < ph["t_decel_end"])
+    rms = float(np.sqrt(np.mean(err[mov] ** 2)))
+    peak = float(np.max(np.abs(err[mov])))
+    lag_acc = float(np.mean(err[acc_m]))
+    lag_dec = float(np.mean(err[dec_m]))
+    return {
+        "rms_err_dps": rms,
+        "rms_err_mmps": rms * mm_per_deg,
+        "peak_abs_err_dps": peak,
+        "peak_abs_err_mmps": peak * mm_per_deg,
+        "mean_err_accel_plateau_dps": lag_acc,
+        "mean_err_accel_plateau_mmps": lag_acc * mm_per_deg,
+        "mean_err_decel_plateau_dps": lag_dec,
+        "mean_err_decel_plateau_mmps": lag_dec * mm_per_deg,
+    }
+
+
+def _simulate_ramp(axis: str, noise_counts: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    import numpy as np
+
+    dt = 1.0 / SIM_RATE_HZ
+    _, _, _, ph = _trapezoid_profile(np.zeros(1))
+    n = round((ph["t_decel_end"] + SIM_REST_S) * SIM_RATE_HZ) + 1
+    t = np.arange(n) * dt
+    pos_rev, vel_rps, _, ph = _trapezoid_profile(t)
+    # Feedforward acceleration applies over (t[k-1], t[k]]: sample the command at the interval midpoint.
+    _, _, acc_mid_rps2, _ = _trapezoid_profile(t - 0.5 * dt)
+    acc_cps2 = acc_mid_rps2 * COUNTS_PER_REV
+    dt_arr = np.full(n, dt, dtype=float)
+    v_true_dps = vel_rps * 360.0
+
+    # Real standstill noise (zero-mean circular deviation) injected sequentially, repeating if too short.
+    noise = np.asarray(noise_counts, dtype=float)
+    noise = np.resize(noise, n)
+    true_counts = pos_rev * COUNTS_PER_REV
+    variants = {
+        "noisy": np.round(true_counts + noise).astype(np.int64) & 0x0FFF,
+        "noise_free": np.round(true_counts).astype(np.int64) & 0x0FFF,
+    }
+    res: dict[str, Any] = {}
+    traces: dict[str, Any] = {"t": t, "true_dps": v_true_dps}
+    for label, raw in variants.items():
+        fd = _finite_diff_cps(raw, dt_arr) * DEG_PER_COUNT
+        no_ff = _run_observer(raw, dt_arr, OBS_HEADLINE_BW_HZ) * DEG_PER_COUNT
+        with_ff = _run_observer(raw, dt_arr, OBS_HEADLINE_BW_HZ, acc_cps2) * DEG_PER_COUNT
+        res[label] = {
+            "raw_finite_difference": _ramp_metrics(axis, t, fd, v_true_dps, ph),
+            "pll_no_ff": _ramp_metrics(axis, t, no_ff, v_true_dps, ph),
+            "pll_with_ff": _ramp_metrics(axis, t, with_ff, v_true_dps, ph),
+        }
+        if label == "noisy":
+            traces.update({"fd_dps": fd, "no_ff_dps": no_ff, "ff_dps": with_ff})
+    lag_no = res["noisy"]["pll_no_ff"]["mean_err_accel_plateau_dps"]
+    lag_ff = res["noisy"]["pll_with_ff"]["mean_err_accel_plateau_dps"]
+    res["accel_plateau_lag_reduction_x"] = abs(lag_no) / max(abs(lag_ff), 1e-12)
+    res["profile"] = {
+        "axis_for_mm_per_s": axis,
+        "v_peak_rps": SIM_V_PEAK_RPS,
+        "accel_rps2": SIM_ACCEL_RPS2,
+        "distance_rev": SIM_DISTANCE_REV,
+        "rest_pad_s": SIM_REST_S,
+        "rate_hz": SIM_RATE_HZ,
+        "bandwidth_hz": OBS_HEADLINE_BW_HZ,
+        "phases_s": ph,
+        "n_samples": int(n),
+    }
+    return res, traces
+
+
+def cmd_simulate_observer(args: argparse.Namespace) -> int:
+    """Compare raw finite-difference velocity vs the 2nd-order PLL observer on real 1 kHz noise + a synthetic ramp."""
+    import matplotlib
+    import numpy as np
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    rec_dir = Path(args.dir)
+    src = rec_dir / "phase2c_1khz_broadband_events.jsonl"
+    out_plot = Path(args.out_plot) if args.out_plot else rec_dir / "fig_observer_sim.png"
+    out_json = Path(args.out_json) if args.out_json else rec_dir / "observer_sim.json"
+    data = _load_observer_samples(src)
+    for ax_name in ("x", "z"):
+        if ax_name not in data or len(data[ax_name]["raw"]) <= OBS_WARMUP_SAMPLES + 1:
+            raise SystemExit(f"[OBS] {src} has no usable {ax_name.upper()} sample records")
+
+    standstill: dict[str, Any] = {}
+    still_traces: dict[str, Any] = {}
+    for ax_name in ("x", "z"):
+        d = data[ax_name]
+        st, tr = _standstill_stats(ax_name, d["raw"], d["dt_s"])
+        st.update(
+            {
+                "trial_id": d["trial_id"],
+                "n_dt_fallback_0p001s": int(d["n_dt_fallback"]),
+                "n_malformed_jsonl_lines_skipped": int(d["n_skipped_lines"]),
+            }
+        )
+        standstill[ax_name] = st
+        still_traces[ax_name] = tr
+
+    # Stage 3 noise sequence for ramp injection: zero-mean circular deviation of X standstill raw counts.
+    xr = data["x"]["raw"].astype(float)
+    ref = xr[0]
+    dev = np.array([_obs_wrap_counts(float(r) - ref) for r in xr])
+    noise_x = dev - float(np.mean(dev))
+    ramp, ramp_tr = _simulate_ramp("x", noise_x)
+
+    result = {
+        "schema_version": 1,
+        "source": str(src.as_posix()),
+        "observer": {
+            "model": "critically damped alpha-beta (exact z-domain), mirror of as5600_observer.c (float64)",
+            "alpha": "1 - p^2",
+            "beta_over_dt": "(1 - p)^2 / dt",
+            "p": "exp(-2*pi*f_bw*dt)",
+            "wrap_counts": "[-2048, +2048)",
+            "bandwidths_hz": list(OBS_BW_SWEEP_HZ),
+            "dt_fallback_s": OBS_NOMINAL_DT_S,
+            "dt_valid_range_s": [OBS_MIN_DT_S, OBS_MAX_DT_S],
+        },
+        "mm_per_rev": MM_PER_REV,
+        "standstill_1khz": standstill,
+        "trapezoid_2p5rps": ramp,
+    }
+    out_json.parent.mkdir(parents=True, exist_ok=True)
+    out_json.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    print(f"[OBS] Wrote JSON: {out_json}")
+
+    # ---- Figure ----------------------------------------------------------------
+    c_fd, c_pll, c_ff, c_true = "#9aa0a6", "#1f77b4", "#2ca02c", "#111111"
+    fig, axs = plt.subplots(2, 2, figsize=(14, 9.5))
+
+    ax = axs[0, 0]
+    tx = (data["x"]["t_us"] - data["x"]["t_us"][0]) * 1e-6
+    ax.plot(tx, still_traces["x"]["fd"], color=c_fd, lw=0.6, label="Raw 1-sample FD")
+    ax.plot(tx, still_traces["x"][f"pll_{OBS_HEADLINE_BW_HZ:g}"], color=c_pll, lw=1.2, label="PLL 20 Hz")
+    fdx = standstill["x"]["raw_finite_difference"]
+    plx = standstill["x"]["pll"][f"{OBS_HEADLINE_BW_HZ:g}"]
+    ax.set_title("X-axis 1 kHz standstill velocity")
+    ax.set_xlabel("Time (s)")
+    ax.set_ylabel("Velocity (deg/s)")
+    ax.text(
+        0.02,
+        0.97,
+        f"RMS: FD {fdx['rms_dps']:.1f} -> PLL {plx['rms_dps']:.2f} deg/s ({plx['rms_suppression_x']:.0f}x)\n"
+        f"Peak: FD {fdx['peak_dps']:.0f} -> PLL {plx['peak_dps']:.1f} deg/s",
+        transform=ax.transAxes,
+        va="top",
+        fontsize=9,
+        bbox={"boxstyle": "round", "fc": "white", "ec": "#cccccc", "alpha": 0.9},
+    )
+    ax.set_ylim(-1.5 * fdx["peak_dps"], 1.1 * fdx["peak_dps"])
+    ax.grid(True, alpha=0.3)
+    ax.legend(loc="lower right", fontsize=9)
+
+    ax = axs[0, 1]
+    bws = list(OBS_BW_SWEEP_HZ)
+    for ax_name, col, mk in (("x", "#d62728", "o"), ("z", "#1f77b4", "s")):
+        st = standstill[ax_name]
+        ax.plot(
+            bws,
+            [st["pll"][f"{b:g}"]["rms_dps"] for b in bws],
+            color=col,
+            marker=mk,
+            lw=1.8,
+            label=f"{ax_name.upper()} PLL",
+        )
+        ax.axhline(
+            st["raw_finite_difference"]["rms_dps"],
+            color=col,
+            ls="--",
+            lw=1.2,
+            label=f"{ax_name.upper()} Raw FD ({st['raw_finite_difference']['rms_dps']:.1f})",
+        )
+    ax.set_yscale("log")
+    ax.set_xticks(bws)
+    ax.set_title("Standstill velocity RMS vs observer bandwidth")
+    ax.set_xlabel("Observer bandwidth f_bw (Hz)")
+    ax.set_ylabel("RMS velocity (deg/s, log)")
+    ax.grid(True, which="both", alpha=0.3)
+    ax.legend(fontsize=9)
+
+    ax = axs[1, 0]
+    tr = ramp_tr
+    ax.plot(tr["t"], tr["fd_dps"], color=c_fd, lw=0.6, label="Raw 1-sample FD")
+    ax.plot(tr["t"], tr["no_ff_dps"], color=c_pll, lw=1.3, label="PLL 20 Hz (no a_ff)")
+    ax.plot(tr["t"], tr["ff_dps"], color=c_ff, lw=1.3, label="PLL 20 Hz + a_ff")
+    ax.plot(tr["t"], tr["true_dps"], color=c_true, lw=1.2, ls="--", label="True")
+    ax.set_title("Trapezoidal 2.5 rev/s ramp (a = 5 rev/s$^2$) with injected real noise")
+    ax.set_xlabel("Time (s)")
+    ax.set_ylabel("Velocity (deg/s)")
+    ax.grid(True, alpha=0.3)
+    ax.legend(loc="upper right", fontsize=9)
+
+    ax = axs[1, 1]
+    ax.plot(tr["t"], tr["no_ff_dps"] - tr["true_dps"], color=c_pll, lw=1.2, label="PLL 20 Hz (no a_ff)")
+    ax.plot(tr["t"], tr["ff_dps"] - tr["true_dps"], color=c_ff, lw=1.2, label="PLL 20 Hz + a_ff")
+    ax.axhline(0.0, color=c_true, lw=0.8)
+    nm = ramp["noisy"]["pll_no_ff"]
+    wf = ramp["noisy"]["pll_with_ff"]
+    ax.text(
+        0.02,
+        0.03,
+        f"Accel-plateau mean err: no a_ff {nm['mean_err_accel_plateau_dps']:.1f} deg/s "
+        f"({nm['mean_err_accel_plateau_mmps']:.2f} mm/s)\n"
+        f"with a_ff {wf['mean_err_accel_plateau_dps']:.1f} deg/s "
+        f"({wf['mean_err_accel_plateau_mmps']:.2f} mm/s)",
+        transform=ax.transAxes,
+        va="bottom",
+        fontsize=9,
+        bbox={"boxstyle": "round", "fc": "white", "ec": "#cccccc", "alpha": 0.9},
+    )
+    ax.set_ylim(-48.0, 42.0)
+    ax.set_title("Ramp velocity tracking error (est - true)")
+    ax.set_xlabel("Time (s)")
+    ax.set_ylabel("Velocity error (deg/s)")
+    ax.grid(True, alpha=0.3)
+    ax.legend(loc="upper left", fontsize=9)
+
+    fig.suptitle("AS5600 2nd-order PLL observer simulation (real 1 kHz Stage 3 noise)", fontsize=13)
+    fig.tight_layout()
+    out_plot.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_plot, dpi=180)
+    plt.close(fig)
+    print(f"[OBS] Wrote plot: {out_plot}")
+
+    for ax_name in ("x", "z"):
+        st = standstill[ax_name]
+        fd = st["raw_finite_difference"]
+        print(
+            f"[OBS] {ax_name.upper()} standstill FD: RMS {fd['rms_dps']:.2f} deg/s ({fd['rms_mmps']:.3f} mm/s), "
+            f"peak {fd['peak_dps']:.1f} deg/s ({fd['peak_mmps']:.3f} mm/s)"
+        )
+        for b in bws:
+            s = st["pll"][f"{b:g}"]
+            print(
+                f"[OBS]   PLL {b:g} Hz: RMS {s['rms_dps']:.3f} deg/s ({s['rms_mmps']:.4f} mm/s) "
+                f"[{s['rms_suppression_x']:.1f}x], peak {s['peak_dps']:.2f} deg/s "
+                f"({s['peak_mmps']:.4f} mm/s) [{s['peak_suppression_x']:.1f}x]"
+            )
+    print(
+        f"[OBS] Ramp accel-plateau lag: no a_ff {nm['mean_err_accel_plateau_dps']:.2f} deg/s -> "
+        f"a_ff {wf['mean_err_accel_plateau_dps']:.2f} deg/s ({ramp['accel_plateau_lag_reduction_x']:.1f}x)"
+    )
+    return 0
+
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
@@ -1766,6 +2600,24 @@ def build_parser() -> argparse.ArgumentParser:
     pc.add_argument("--after", required=True)
     pc.add_argument("--out", required=True)
     pc.add_argument("--axis", choices=("auto", "x", "z"), default="auto")
+
+    pl = sub.add_parser(
+        "calibrate-lut",
+        help="Fit reproducible CW+CCW 256-bin LUTs, verify monotonicity + 50/50 CV, and export C header/plot/JSON",
+    )
+    pl.add_argument("--dir", required=True, help="Record directory containing phase1a_rotation_360.csv")
+    pl.add_argument("--harmonics", type=int, default=6, choices=range(1, 9))
+    pl.add_argument("--out-header", default="", help="Optional C header output path (as5600_lut_data.h)")
+    pl.add_argument("--out-plot", default="", help="Optional PNG plot output path")
+    pl.add_argument("--out-json", default="", help="Optional JSON metrics output path")
+
+    po = sub.add_parser(
+        "simulate-observer",
+        help="Simulate 2nd-order PLL observer vs raw finite-difference on real 1 kHz noise and a 2.5 rev/s ramp",
+    )
+    po.add_argument("--dir", required=True, help="Record directory containing phase2c_1khz_broadband_events.jsonl")
+    po.add_argument("--out-plot", default="", help="PNG output path (default: <dir>/fig_observer_sim.png)")
+    po.add_argument("--out-json", default="", help="JSON output path (default: <dir>/observer_sim.json)")
     return p
 
 
@@ -1781,6 +2633,10 @@ def main() -> int:
         return cmd_analyze(args)
     if args.subcmd == "compare":
         return cmd_compare(args)
+    if args.subcmd == "calibrate-lut":
+        return cmd_calibrate_lut(args)
+    if args.subcmd == "simulate-observer":
+        return cmd_simulate_observer(args)
     return 1
 
 

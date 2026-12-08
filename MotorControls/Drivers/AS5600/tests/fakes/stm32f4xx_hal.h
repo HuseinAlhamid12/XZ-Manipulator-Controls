@@ -61,6 +61,16 @@ HAL_StatusTypeDef HAL_I2C_Mem_Read(
 HAL_StatusTypeDef HAL_I2C_Mem_Write(
     I2C_HandleTypeDef *i2c, uint16_t address, uint16_t reg,
     uint16_t reg_size, uint8_t *data, uint16_t length, uint32_t timeout);
+HAL_StatusTypeDef HAL_I2C_Master_Receive(
+    I2C_HandleTypeDef *i2c, uint16_t address, uint8_t *data,
+    uint16_t length, uint32_t timeout);
+HAL_StatusTypeDef HAL_I2C_Master_Receive_IT(
+    I2C_HandleTypeDef *i2c, uint16_t address, uint8_t *data, uint16_t length);
+HAL_StatusTypeDef HAL_I2C_Mem_Read_IT(
+    I2C_HandleTypeDef *i2c, uint16_t address, uint16_t reg,
+    uint16_t reg_size, uint8_t *data, uint16_t length);
+HAL_StatusTypeDef HAL_I2C_Master_Abort_IT(
+    I2C_HandleTypeDef *i2c, uint16_t address);
 uint32_t HAL_GetTick(void);
 HAL_TickFreqTypeDef HAL_GetTickFreq(void);
 void HAL_Delay(uint32_t delay);
@@ -69,5 +79,7 @@ uint32_t __get_PRIMASK(void);
 uint32_t __get_BASEPRI(void);
 uint32_t __get_FAULTMASK(void);
 uint32_t __get_CONTROL(void);
+void __disable_irq(void);
+void __set_PRIMASK(uint32_t primask);
 
 #endif

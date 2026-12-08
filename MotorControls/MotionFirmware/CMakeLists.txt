@@ -94,6 +94,8 @@ set(SHARED_DEVICE_DRIVERS_SRC
     ${DRIVERS_DIR}/TMC2240-Driver/driver/src/CRC.c
     ${DRIVERS_DIR}/TMC2240-Driver/driver/src/Functions.c
     ${DRIVERS_DIR}/AS5600/src/as5600.c
+    ${DRIVERS_DIR}/AS5600/src/as5600_lut.c
+    ${DRIVERS_DIR}/AS5600/src/as5600_observer.c
     ${DRIVERS_DIR}/AS5600/ports/stm32_hal/as5600_stm32_hal.c
     ${DRIVERS_DIR}/SEGGER_RTT/SEGGER_RTT.c
     ${DRIVERS_DIR}/SEGGER_RTT/SEGGER_RTT_printf.c

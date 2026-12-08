@@ -35,6 +35,7 @@ To ensure system reliability before full-speed conveyor integration, the verific
 - **AS5600 Magnetic Encoder Driver:**
   - Fast-read register integrity, magnet status diagnostics (`MD`, `ML`, `MH`), noise variance measurement at standstill.
   - Test harness located at [`MotorControls/Drivers/AS5600/tests/`](../../MotorControls/Drivers/AS5600/tests).
+  - Empirical 3-stage bench characterization records: [`as5600_weak_magnet_baseline_20261206`](records/as5600_weak_magnet_baseline_20261206/README.md) → [`as5600_x_marginal_gap_20261208`](records/as5600_x_marginal_gap_20261208/README.md) → [`as5600_x_fixed_enclosure_20261208`](records/as5600_x_fixed_enclosure_20261208/README.md).
 - **TMC2240 Stepper Driver:**
   - SPI communication verify (`IFCNT`, `GCONF`, `DRV_STATUS`).
   - Current scaling (`GLOBALSCALER`, `IHOLD_IRUN`) and microstep accuracy ($1/16$, $1/256$).

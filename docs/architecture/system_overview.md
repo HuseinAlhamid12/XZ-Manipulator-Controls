@@ -128,7 +128,7 @@ The sequence below describes the target workcell workflow; it is not fully imple
 
 With dual AS5600 encoders polling every `2 ms` alongside TMC2240 SPI telemetry, the firmware produces three cross-checked diagnostic layers (see [`motion_diagnostics_design.md`](motion_diagnostics_design.md) and [`diag_record_fields.h`](../../MotorControls/MotionFirmware/Apps/motion_diagnostics/Inc/diag_record_fields.h)):
 
-1. **Encoder & Magnet Health:** 12-bit raw angle (`0..4095`, `0.0879°/count`), signed multi-turn `unwrap_counts` (continuous up to `250 rev/s`), `AS5600 STATUS` (`MD`/`ML`/`MH`), `AGC` airgap gain (`0..255`), volatile `CONF` (`0x0300`) check, and `max_sample_gap_us` (`I2C` stall detection).
+1. **Encoder & Magnet Health:** 12-bit raw angle (`0..4095`, `0.0879°/count`), signed multi-turn `unwrap_counts` (continuous up to `250 rev/s`), `AS5600 STATUS` (`MD`/`ML`/`MH`), `AGC` airgap gain (`0..128` @ 3.3 V; `0..255` @ 5 V), volatile `CONF` check (`0x0300` / `SF=2x` in `motion_diagnostics`; `SF=8x, FTH=6 LSB` in `stallguard_cli`), and `max_sample_gap_us` (`I2C` stall detection).
 2. **Three-Way Motion Evidence per Phase (`DIAG_COMMAND_RESULT` 356 B / `DIAG_HOME_RESULT` 124 B):**
    - **Step Engine (`TIM2`/`TIM5`):** `commanded_delta_steps`, `emitted_delta_steps`, `quant_residual_nm`, `move_duration_us`.
    - **TMC2240 Electrical (`SPI1`):** `mscnt_start/end/expected/observed`, `driver_mode`, `sg_baseline`, `sg_trigger`, `DRV_STATUS`, `GSTAT`.

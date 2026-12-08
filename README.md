@@ -44,7 +44,7 @@ docs/
 └── testing/
     ├── README.md                     # Automated test suites & bench verification index
     ├── test_methodology.md           # V-model testing hierarchy & automated verification commands
-    ├── records/                      # Empirical Stage 1 & Stage 2 hardware bring-up logs & Rerun `.rrd`
+    ├── records/                      # Empirical Stage 1/2 bring-up logs, Rerun `.rrd`, and AS5600 3-stage studies
     └── Perencanaan_Test_Realcase_XZ_Manipulator_Lengkap.xlsx
 ```
 

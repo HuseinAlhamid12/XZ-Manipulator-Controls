@@ -1,3 +1,5 @@
+#include "as5600_lut.h"
+#include "as5600_lut_data.h"
 #include "as5600_stm32_hal.h"
 #include "command_dispatch.h"
 #include "console.h"
@@ -19,6 +21,9 @@ static uart_transport_t uart;
 static motion_executor_t executor;
 static as5600_t sensors[2];
 static as5600_stm32_hal_t ports[2];
+static as5600_lut_t axis_lut[2];
+static uint16_t prefetch_raw[2];
+static bool prefetch_valid[2];
 static volatile uint32_t rx_laps;
 static uint32_t rx_base, driver_poll_us;
 static bool initialized;
@@ -93,10 +98,42 @@ void motion_board_timer_irq(uint8_t motor) {
     step_engine_irq(&steps, axis, t->CNT - timer_offset[axis]);
   }
 }
+static as5600_stm32_hal_t *port_for_i2c(const I2C_HandleTypeDef *hi2c) {
+  if (hi2c == &hi2c1) {
+    return &ports[AXIS_X];
+  }
+  if (hi2c == &hi2c4) {
+    return &ports[AXIS_Z];
+  }
+  return NULL;
+}
+void HAL_I2C_MasterRxCpltCallback(I2C_HandleTypeDef *hi2c) {
+  as5600_stm32_hal_on_rx_complete(port_for_i2c(hi2c));
+}
+void HAL_I2C_MemRxCpltCallback(I2C_HandleTypeDef *hi2c) {
+  as5600_stm32_hal_on_rx_complete(port_for_i2c(hi2c));
+}
+void HAL_I2C_ErrorCallback(I2C_HandleTypeDef *hi2c) {
+  as5600_stm32_hal_on_error(port_for_i2c(hi2c));
+}
+void HAL_I2C_AbortCpltCallback(I2C_HandleTypeDef *hi2c) {
+  as5600_stm32_hal_on_error(port_for_i2c(hi2c));
+}
 static bool raw_read(void *context, uint8_t axis, uint16_t *raw) {
   (void)context;
-  return sensor_configured[axis] &&
-         as5600_read_raw_angle(&sensors[axis], raw, 2U) == AS5600_OK;
+  if (!sensor_configured[axis]) {
+    return false;
+  }
+  uint16_t raw_counts = 0U;
+  if (prefetch_valid[axis]) {
+    raw_counts = prefetch_raw[axis];
+    prefetch_valid[axis] = false;
+  } else if (as5600_read_raw_angle(&sensors[axis], &raw_counts, 2U) !=
+             AS5600_OK) {
+    return false;
+  }
+  *raw = as5600_lut_apply(&axis_lut[axis], raw_counts);
+  return true;
 }
 static bool health_read(void *context, uint8_t axis, uint8_t *status,
                         uint8_t *agc) {
@@ -116,6 +153,8 @@ static bool conf_read(void *context, uint8_t axis, uint16_t *conf) {
   (void)context;
   uint8_t bytes[2];
   I2C_HandleTypeDef *bus = axis == AXIS_X ? &hi2c1 : &hi2c4;
+  /* Direct HAL read changes the AS5600 address pointer; invalidate cache. */
+  as5600_stm32_hal_invalidate_pointer_cache(&ports[axis]);
   /* Foreground-only, serialized with the AS5600 driver on each physical bus.
    * Retain the complete high-byte-first word, including factory/reserved bits.
    */
@@ -494,6 +533,14 @@ void motion_board_init(void) {
   HAL_Delay(10U);
   I2C_HandleTypeDef *const buses[2] = {&hi2c1, &hi2c4};
   for (uint8_t i = 0U; i < 2U; ++i) {
+    const as5600_lut_t *const default_lut =
+        (i == AXIS_X) ? &AS5600_STAGE3_LUT_X : &AS5600_STAGE3_LUT_Z;
+    if (as5600_lut_is_valid(default_lut)) {
+      axis_lut[i] = *default_lut;
+    } else {
+      as5600_lut_reset(&axis_lut[i]);
+    }
+    prefetch_valid[i] = false;
     recover_bus(buses[i], i);
     as5600_config_t profile, readback;
     (void)as5600_default_config(&profile);
@@ -507,6 +554,7 @@ void motion_board_init(void) {
         readback.power == AS5600_POWER_NORMAL &&
         readback.hysteresis == AS5600_HYSTERESIS_OFF &&
         readback.fast_filter == AS5600_FAST_FILTER_OFF && !readback.watchdog;
+    as5600_stm32_hal_set_pointer_cache(&ports[i], true);
     uint16_t conf = 0U;
     const bool conf_ok = conf_read(NULL, i, &conf);
     encoder_sampler_config(&encoders.axis[i], conf_ok, conf);
@@ -531,7 +579,34 @@ void motion_board_poll(void) {
   step_engine_poll(&steps);
   uart_transport_recover(&uart, recovery_io);
   uart_transport_poll(&uart, clock_us(NULL));
+  if (sensor_configured[AXIS_X] && sensor_configured[AXIS_Z]) {
+    const uint32_t poll_now = clock_us(NULL);
+    const bool x_due =
+        !encoders.axis[AXIS_X].seeded ||
+        (poll_now - encoders.axis[AXIS_X].last_poll_us) >= 2000U;
+    const bool z_due =
+        !encoders.axis[AXIS_Z].seeded ||
+        (poll_now - encoders.axis[AXIS_Z].last_poll_us) >= 2000U;
+    if (x_due || z_due) {
+      uint16_t x_raw = 0U;
+      uint16_t z_raw = 0U;
+      if (as5600_stm32_hal_read_raw_dual_concurrent(
+              &ports[AXIS_X], &ports[AXIS_Z], &x_raw, &z_raw, 2U) ==
+          AS5600_OK) {
+        prefetch_raw[AXIS_X] = x_raw;
+        prefetch_raw[AXIS_Z] = z_raw;
+        prefetch_valid[AXIS_X] = true;
+        prefetch_valid[AXIS_Z] = true;
+        /* Phase-lock both axes onto this tick so encoder_sampler_poll()
+         * consumes both prefetched readings together with zero wasted reads. */
+        encoders.axis[AXIS_X].last_poll_us = poll_now - 2000U;
+        encoders.axis[AXIS_Z].last_poll_us = poll_now - 2000U;
+      }
+    }
+  }
   encoder_sampler_poll(&encoders, false);
+  prefetch_valid[AXIS_X] = false;
+  prefetch_valid[AXIS_Z] = false;
   uint32_t now = clock_us(NULL);
   if (now - driver_poll_us >= 20000U && executor.state != EXEC_HOMING) {
     driver_poll_us = now;

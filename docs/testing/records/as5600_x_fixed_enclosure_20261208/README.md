@@ -4,7 +4,7 @@ Quantitative bench verification of the **new closer 3D-printed X-axis AS5600 enc
 
 1. **Stage 1 — Too Far / Saturated ([`as5600_weak_magnet_baseline_20261206`](../as5600_weak_magnet_baseline_20261206/README.md)):** `STATUS = 0x33` (`ML = 1`), `AGC = 128` (0 headroom), `MAG = 1667.5`, **REJECTED** by qualification gate.
 2. **Stage 2 — Marginal Manual Gap ([`as5600_x_marginal_gap_20261208`](../as5600_x_marginal_gap_20261208/README.md)):** `STATUS = 0x27` (`ML = 0`), `AGC = 121–123` (5–7 cnt headroom), `MAG = 2115.2`, passes gate but thermally exposed.
-3. **Stage 3 — New 3D-Printed Close Enclosure (this dataset):** `STATUS = 0x67` (`MD=1, ML=0, MH=0`), **`AGC = 36–38`** (**90–92 cnt headroom below `ML`**, 36 cnt above `MH`), **`MAG = 2109.5`**, **4/4 PASS** on official qualification gate, **`0.000°` (`0 cnt`)** return-to-zero repeatability across 17 multi-speed cycles.
+3. **Stage 3 — New 3D-Printed Close Enclosure (this dataset):** `STATUS = 0x67` (`MD=1, ML=0, MH=0`), **`AGC = 36–38`** (**90–92 cnt headroom below `ML`**, 36 cnt above the `AGC = 0` (`MH`) floor), **`MAG = 2109.5`**, **4/4 PASS** on official qualification gate, **`0.000°` (`0 cnt`)** return-to-zero repeatability across 17 multi-speed cycles.
 
 ---
 
@@ -74,3 +74,51 @@ Lossless `500 Hz` captures (`0` overruns, `0` drops, `0` I2C errors) cross-verif
 - **Official `enc_noise` Gate (`SF = 2, 4, 8, 16`, 500 Hz × 2048):**
   - **X:** **4/4 PASS** (`status = 0x67`, `agc = 38`, `mag = 2130–2131`, `p2p_cnt = 1`, `errors = 0`, `overruns = 0`).
   - **Z:** **4/4 PASS** (`status = 0x67`, `agc = 73`, `mag = 2123–2124`, `p2p_cnt = 0–1`, `errors = 0`, `overruns = 0`).
+
+---
+
+## 3. Offline Calibration & Velocity Observer Simulations (Reproducible)
+
+All simulation figures, JSON metrics, and the firmware LUT header (`MotorControls/MotionFirmware/Apps/motion_diagnostics/Inc/as5600_lut_data.h`) are generated deterministically from this record via `MotorControls/MotionFirmware/tools/as5600_magnet_study.py`:
+
+```powershell
+# 1. Regenerate CW+CCW 256-bin Fourier LUTs (H=6), fig_lut_calibration_sim.png, lut_calibration_sim.json, and C header
+uv run --with numpy --with matplotlib python MotorControls/MotionFirmware/tools/as5600_magnet_study.py calibrate-lut `
+  --dir docs/testing/records/as5600_x_fixed_enclosure_20261208 --harmonics 6 `
+  --out-header MotorControls/MotionFirmware/Apps/motion_diagnostics/Inc/as5600_lut_data.h
+
+# 2. Regenerate 2nd-order PLL velocity observer simulation on real 1 kHz noise (fig_observer_sim.png, observer_sim.json)
+uv run --with numpy --with matplotlib python MotorControls/MotionFirmware/tools/as5600_magnet_study.py simulate-observer `
+  --dir docs/testing/records/as5600_x_fixed_enclosure_20261208
+```
+
+### 3.1 CW+CCW 256-Bin Fourier-Smoothed LUT (`H=6`, `lut_calibration_sim.json`)
+![Figure 5: Before vs After 256-bin LUT calibration simulation](fig_lut_calibration_sim.png)
+
+| Axis | Before INL P2P / RMS | Before Linear (±mm) | After LUT `int12` P2P / RMS | After Linear (±mm) | Reduction | 50/50 Held-Out CV P2P | Hysteresis Floor (RMS) | Monotonicity (`0..4095`) | CRC32 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **X (`40 mm/rev`)** | `1.763°` / `0.458°` | `±0.0979 mm` | **`0.204°` / `0.049°`** | **`±0.0113 mm`** | **8.7×** | `0.204°` | `0.128°` | Strict PASS (`min_step_q4 > 0`) | `0xD4F08015` |
+| **Z (`8 mm/rev`)** | `1.005°` / `0.281°` | `±0.0112 mm` | **`0.207°` / `0.054°`** | **`±0.0023 mm`** | **4.8×** | `0.183°` | `0.082°` | Strict PASS (`min_step_q4 > 0`) | `0x878D6C4D` |
+
+*(50/50 held-out cross-validation fits on 25 even stops and evaluates on 25 unseen odd stops, confirming zero overfitting.)*
+
+### 3.2 2nd-Order Critically Damped PLL Velocity Observer (`observer_sim.json`)
+![Figure 6: 2nd-order PLL observer simulation on real 1 kHz Stage 3 noise](fig_observer_sim.png)
+
+- **Real 1 kHz Standstill (`phase2c_1khz_broadband_events.jsonl`, `N = 4061` X / `4072` Z samples, actual `t_us` deltas):**
+  - **X-axis:** Raw 1-sample FD `35.64°/s` RMS (`90.5°/s` peak) → PLL `20 Hz` **`0.617°/s` RMS (`0.0685 mm/s`, 57.8× suppression)**, `3.90°/s` peak (`0.434 mm/s`, 23.2× suppression).
+  - **Z-axis:** Raw 1-sample FD `3.42°/s` RMS (`88.6°/s` peak) → PLL `20 Hz` **`0.053°/s` RMS (`0.0012 mm/s`, 64.1× suppression)**, `1.23°/s` peak (`0.0274 mm/s`, 71.8× suppression).
+- **Trapezoidal `2.5 rev/s` Ramp (`a = 5.0 rev/s²`, X `40 mm/rev`) with injected real Stage 3 noise:**
+  - PLL `20 Hz` without `a_ff`: `-27.76°/s` (`-3.084 mm/s`) steady-state accel-plateau lag (`24.04°/s` RMS).
+  - PLL `20 Hz` with commanded `a_ff`: **`+0.029°/s` (`+0.0032 mm/s`, ~973× lag reduction)**, `0.867°/s` RMS (`0.096 mm/s`) vs. Raw FD `52.20°/s` RMS (`5.80 mm/s`).
+
+---
+
+## 4. Hardware-Pending Verification Checklist
+
+The following items are implemented, host-tested (mock HAL), and cross-compiled for STM32H723, and remain to be measured on physical hardware once the Octopus Pro bench is connected:
+
+1. **AS5600 `0x0C` register-pointer persistence on silicon:** Verify bare 2-byte `HAL_I2C_Master_Receive_IT` returns valid `RAW_ANGLE` consecutively after initial `Mem_Read_IT(0x0C)` and cleanly re-arms after 20 ms `STATUS`/`AGC`/`CONF` diagnostic reads.
+2. **Concurrent `I2C1` + `I2C4` EV/ER IRQ timing & actual wall-clock latency:** Measure real dual-axis read duration via DWT `CYCCNT` / `encoder_rate` (note: `read_raw_dual_concurrent` overlaps the two buses in parallel while polling for completion in the foreground; it does not yet yield CPU time during the transfer, and true latency gain depends on HAL setup overhead vs. wire airtime).
+3. **Prefetch vs. `encoder_sampler_poll` cadence & timeout abort recovery:** Confirm zero duplicate reads under `x_due || z_due` phase-locked gating (`last_poll_us = poll_now - 2000U`), and confirm `HAL_I2C_Master_Abort_IT` cleanly recovers without latching `HAL_BUSY` if an I²C bus glitch occurs.
+4. **On-target LUT verification sweep:** Re-run `phase1a_rotation_360` with `AS5600_STAGE3_LUT_X/Z` active and verify empirical post-LUT INL matches the `~0.20°` P2P offline simulation.

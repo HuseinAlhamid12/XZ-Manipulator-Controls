@@ -12,6 +12,12 @@ Direktori ini berisi matriks perencanaan, skenario uji, lembar data pengukuran, 
   Rekaman empiris Stage 1 (`stallguard_cli`: homing repeatability 2x, validasi soft-limit, `mode soft` cycle, plot perbandingan Z `ema_shift`, serta replay Rerun `.rrd`).
 - **[`records/stage2_three_motor_bringup_20261119/README.md`](records/stage2_three_motor_bringup_20261119/README.md)**:  
   Rekaman empiris Stage 2 (3-motor 24 V bring-up X, Z, $\theta$, validasi StallGuard4 & presisi, serta replay Rerun `.rrd`).
+- **[`records/as5600_weak_magnet_baseline_20261206/README.md`](records/as5600_weak_magnet_baseline_20261206/README.md)**:  
+  Baseline diagnostik AS5600 Tahap 1 (airgap X terlalu jauh, `AGC=128`, `ML=1`, dibandingkan terhadap Z nominal `AGC=71`).
+- **[`records/as5600_x_marginal_gap_20261208/README.md`](records/as5600_x_marginal_gap_20261208/README.md)**:  
+  Studi diagnostik AS5600 Tahap 2 (penyesuaian airgap manual sumbu X, `AGC=121–123`, `ML=0`, margin termal rendah).
+- **[`records/as5600_x_fixed_enclosure_20261208/README.md`](records/as5600_x_fixed_enclosure_20261208/README.md)**:  
+  Studi diagnostik AS5600 Tahap 3 (enclosure 3D-print baru sumbu X, `AGC=36–38`, `ML=0`, 4/4 PASS, serta perbandingan 3 tahap airgap + analisis FFT/PSD MATLAB R2025b).
 - **[`test_methodology.md`](test_methodology.md)**: Hierarki pengujian V-model (Level 1–4) serta perintah verifikasi otomatis; prosedur verifikasi firmware dan rencana uji bangku juga dirangkum pada [bagian 7 desain motion diagnostics](../architecture/motion_diagnostics_design.md#7-verification-and-bench-plan).
 
 ---

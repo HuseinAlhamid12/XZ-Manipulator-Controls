@@ -29,6 +29,15 @@ typedef struct
     uint32_t hal_error;
     uint32_t hal_cost;
     uint32_t hal_calls;
+    uint32_t master_rx_calls;
+    uint32_t master_rx_it_calls;
+    uint32_t mem_rx_it_calls;
+    as5600_stm32_hal_t *it_port_a;
+    as5600_stm32_hal_t *it_port_b;
+    bool it_auto_complete;
+    bool it_inject_error_b;
+    uint8_t it_bytes_a[2];
+    uint8_t it_bytes_b[2];
     uint16_t last_address;
     uint16_t last_register;
     uint16_t last_length;
@@ -50,6 +59,8 @@ typedef struct
     uint32_t acquire_cost;
     uint32_t release_cost;
     uint32_t tick_reads;
+    uint32_t tick_step;
+    uint32_t abort_calls;
 } mock_t;
 
 static mock_t mock;
@@ -120,6 +131,92 @@ HAL_StatusTypeDef HAL_I2C_Mem_Read(
     return mock.hal_result;
 }
 
+HAL_StatusTypeDef HAL_I2C_Master_Receive(
+    I2C_HandleTypeDef *i2c, uint16_t address, uint8_t *data,
+    uint16_t length, uint32_t timeout)
+{
+    CHECK(i2c != NULL);
+    CHECK(address == UINT16_C(0x6C));
+    CHECK(length == 2U);
+    CHECK((timeout > 0U) && (timeout <= AS5600_TIMEOUT_MAX_MS));
+    CHECK(data != NULL);
+    ++mock.hal_calls;
+    ++mock.master_rx_calls;
+    mock.last_address = address;
+    mock.last_length = length;
+    mock.last_timeout = timeout;
+    mock.now += mock.hal_cost;
+    i2c->ErrorCode = mock.hal_error;
+    data[0] = mock.registers[0x0C];
+    data[1] = mock.registers[0x0D];
+    return mock.hal_result;
+}
+
+static void maybe_complete_it(I2C_HandleTypeDef *i2c, uint8_t *data)
+{
+    if (!mock.it_auto_complete)
+    {
+        /* Transfer stays in flight: real HAL keeps the handle busy. */
+        i2c->State = HAL_I2C_STATE_BUSY;
+        return;
+    }
+    if ((mock.it_port_a != NULL) && (mock.it_port_a->i2c == i2c))
+    {
+        data[0] = mock.it_bytes_a[0];
+        data[1] = mock.it_bytes_a[1];
+        as5600_stm32_hal_on_rx_complete(mock.it_port_a);
+    }
+    else if ((mock.it_port_b != NULL) && (mock.it_port_b->i2c == i2c))
+    {
+        if (mock.it_inject_error_b)
+        {
+            i2c->ErrorCode = HAL_I2C_ERROR_AF;
+            as5600_stm32_hal_on_error(mock.it_port_b);
+        }
+        else
+        {
+            data[0] = mock.it_bytes_b[0];
+            data[1] = mock.it_bytes_b[1];
+            as5600_stm32_hal_on_rx_complete(mock.it_port_b);
+        }
+    }
+}
+
+HAL_StatusTypeDef HAL_I2C_Master_Receive_IT(
+    I2C_HandleTypeDef *i2c, uint16_t address, uint8_t *data, uint16_t length)
+{
+    CHECK(i2c != NULL);
+    CHECK(address == UINT16_C(0x6C));
+    CHECK(length == 2U);
+    CHECK(data != NULL);
+    ++mock.master_rx_it_calls;
+    i2c->ErrorCode = mock.hal_error;
+    if (mock.hal_result == HAL_OK)
+    {
+        maybe_complete_it(i2c, data);
+    }
+    return mock.hal_result;
+}
+
+HAL_StatusTypeDef HAL_I2C_Mem_Read_IT(
+    I2C_HandleTypeDef *i2c, uint16_t address, uint16_t reg,
+    uint16_t reg_size, uint8_t *data, uint16_t length)
+{
+    CHECK(i2c != NULL);
+    CHECK(address == UINT16_C(0x6C));
+    CHECK(reg == UINT16_C(0x0C));
+    CHECK(reg_size == I2C_MEMADD_SIZE_8BIT);
+    CHECK(length == 2U);
+    CHECK(data != NULL);
+    ++mock.mem_rx_it_calls;
+    i2c->ErrorCode = mock.hal_error;
+    if (mock.hal_result == HAL_OK)
+    {
+        maybe_complete_it(i2c, data);
+    }
+    return mock.hal_result;
+}
+
 HAL_StatusTypeDef HAL_I2C_Mem_Write(
     I2C_HandleTypeDef *i2c, uint16_t address, uint16_t reg,
     uint16_t reg_size, uint8_t *data, uint16_t length, uint32_t timeout)
@@ -145,7 +242,30 @@ HAL_StatusTypeDef HAL_I2C_Mem_Write(
 uint32_t HAL_GetTick(void)
 {
     ++mock.tick_reads;
+    mock.now += mock.tick_step;
     return mock.now;
+}
+
+HAL_StatusTypeDef HAL_I2C_Master_Abort_IT(
+    I2C_HandleTypeDef *i2c, uint16_t address)
+{
+    CHECK(i2c != NULL);
+    CHECK(address == UINT16_C(0x6C));
+    /* Abort must run with the completion ISR masked. */
+    CHECK(mock.primask != 0U);
+    ++mock.abort_calls;
+    i2c->State = HAL_I2C_STATE_READY;
+    return HAL_OK;
+}
+
+void __disable_irq(void)
+{
+    mock.primask = 1U;
+}
+
+void __set_PRIMASK(uint32_t primask)
+{
+    mock.primask = primask;
 }
 
 HAL_TickFreqTypeDef HAL_GetTickFreq(void)
@@ -727,6 +847,112 @@ static void test_rtos_settling(void)
     CHECK(mock.delay_calls == 0U);
 }
 
+static void test_pointer_cache_and_concurrent_it(void)
+{
+    I2C_TypeDef peripheral_b = {0};
+    I2C_HandleTypeDef i2c_a = make_i2c();
+    I2C_HandleTypeDef i2c_b = make_i2c();
+    as5600_t dev_a = {0};
+    as5600_t dev_b = {0};
+    as5600_stm32_hal_t port_a = {0};
+    as5600_stm32_hal_t port_b = {0};
+    as5600_diagnostics_t diag = {0};
+    uint16_t angle = 0U;
+    uint16_t ang_a = 0U;
+    uint16_t ang_b = 0U;
+
+    i2c_b.Instance = &peripheral_b;
+    reset_mock();
+    CHECK(as5600_stm32_hal_init(&dev_a, &port_a, &i2c_a, NULL) == AS5600_OK);
+    CHECK(as5600_stm32_hal_init(&dev_b, &port_b, &i2c_b, NULL) == AS5600_OK);
+
+    /* Pointer cache off by default -> always Mem_Read */
+    CHECK(as5600_read_raw_angle(&dev_a, &angle, 5U) == AS5600_OK);
+    CHECK(angle == UINT16_C(0x0BCD));
+    CHECK(mock.master_rx_calls == 0U);
+
+    /* Enable pointer cache: already armed from prior 0x0C read -> bare Master_Receive */
+    as5600_stm32_hal_set_pointer_cache(&port_a, true);
+    CHECK(as5600_read_raw_angle(&dev_a, &angle, 5U) == AS5600_OK);
+    CHECK(angle == UINT16_C(0x0BCD));
+    CHECK(mock.master_rx_calls == 1U);
+
+    /* Diagnostic read moves pointer off 0x0C -> next raw read re-arms via Mem_Read */
+    CHECK(as5600_read_diagnostics(&dev_a, &diag, 5U) == AS5600_OK);
+    CHECK(!port_a.raw_angle_pointer_armed);
+    CHECK(as5600_read_raw_angle(&dev_a, &angle, 5U) == AS5600_OK);
+    CHECK(mock.master_rx_calls == 1U);
+    CHECK(port_a.raw_angle_pointer_armed);
+    CHECK(as5600_read_raw_angle(&dev_a, &angle, 5U) == AS5600_OK);
+    CHECK(mock.master_rx_calls == 2U);
+
+    /* Concurrent dual-axis IT reads (I2C1 + I2C4) */
+    as5600_stm32_hal_invalidate_pointer_cache(&port_a);
+    as5600_stm32_hal_set_pointer_cache(&port_b, true);
+    mock.it_port_a = &port_a;
+    mock.it_port_b = &port_b;
+    mock.it_auto_complete = true;
+    mock.it_bytes_a[0] = 0x01U;
+    mock.it_bytes_a[1] = 0x23U;
+    mock.it_bytes_b[0] = 0x04U;
+    mock.it_bytes_b[1] = 0x56U;
+
+    /* First concurrent read arms both pointers via Mem_Read_IT */
+    CHECK(as5600_stm32_hal_read_raw_dual_concurrent(
+              &port_a, &port_b, &ang_a, &ang_b, 5U) == AS5600_OK);
+    CHECK(ang_a == UINT16_C(0x0123));
+    CHECK(ang_b == UINT16_C(0x0456));
+    CHECK(mock.mem_rx_it_calls == 2U);
+    CHECK(mock.master_rx_it_calls == 0U);
+
+    /* Second concurrent read uses bare 2-byte Master_Receive_IT on both buses */
+    mock.it_bytes_a[0] = 0x0AU;
+    mock.it_bytes_a[1] = 0xBCU;
+    mock.it_bytes_b[0] = 0x0DU;
+    mock.it_bytes_b[1] = 0xEFU;
+    CHECK(as5600_stm32_hal_read_raw_dual_concurrent(
+              &port_a, &port_b, &ang_a, &ang_b, 5U) == AS5600_OK);
+    CHECK(ang_a == UINT16_C(0x0ABC));
+    CHECK(ang_b == UINT16_C(0x0DEF));
+    CHECK(mock.master_rx_it_calls == 2U);
+
+    /* Error on bus B propagates NACK and disarms bus B pointer */
+    mock.it_inject_error_b = true;
+    CHECK(as5600_stm32_hal_read_raw_dual_concurrent(
+              &port_a, &port_b, &ang_a, &ang_b, 5U) == AS5600_ERROR_NACK);
+    CHECK(!port_b.raw_angle_pointer_armed);
+
+    /* Timeout: transfers never complete -> both aborted under masked IRQs,
+     * pointers disarmed, IRQ mask restored, and handles usable again. */
+    mock.it_inject_error_b = false;
+    mock.it_auto_complete = false;
+    mock.tick_step = 1U;
+    CHECK(as5600_stm32_hal_read_raw_dual_concurrent(
+              &port_a, &port_b, &ang_a, &ang_b, 3U) == AS5600_ERROR_TIMEOUT);
+    CHECK(mock.abort_calls == 2U);
+    CHECK(mock.primask == 0U);
+    CHECK(port_a.async_state == (uint8_t)AS5600_ASYNC_IDLE);
+    CHECK(port_b.async_state == (uint8_t)AS5600_ASYNC_IDLE);
+    CHECK(!port_a.raw_angle_pointer_armed);
+    CHECK(!port_b.raw_angle_pointer_armed);
+    CHECK(i2c_a.State == HAL_I2C_STATE_READY);
+    CHECK(i2c_b.State == HAL_I2C_STATE_READY);
+
+    /* Recovery: next read re-arms both pointers via Mem_Read_IT. */
+    mock.it_auto_complete = true;
+    mock.tick_step = 0U;
+    mock.mem_rx_it_calls = 0U;
+    CHECK(as5600_stm32_hal_read_raw_dual_concurrent(
+              &port_a, &port_b, &ang_a, &ang_b, 3U) == AS5600_OK);
+    CHECK(mock.mem_rx_it_calls == 2U);
+    CHECK(ang_a == UINT16_C(0x0ABC));
+    CHECK(ang_b == UINT16_C(0x0DEF));
+
+    /* Reject identical bus handles */
+    CHECK(as5600_stm32_hal_read_raw_dual_concurrent(
+              &port_a, &port_a, &ang_a, &ang_b, 5U) == AS5600_ERROR_ARGUMENT);
+}
+
 int main(void)
 {
     test_binding();
@@ -735,6 +961,7 @@ int main(void)
     test_rtos_conversion();
     test_rtos_errors();
     test_rtos_settling();
+    test_pointer_cache_and_concurrent_it();
     (void)printf("ports: %lu checks passed\n", checks);
     return EXIT_SUCCESS;
 }

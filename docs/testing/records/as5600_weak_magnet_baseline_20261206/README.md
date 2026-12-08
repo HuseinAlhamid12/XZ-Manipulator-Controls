@@ -2,7 +2,7 @@
 
 Quantitative bench characterization comparing a **weak / excessive-airgap AS5600 magnet** (**X-axis** on `I2C1`, `J73`: `STATUS=0x33`, `ML=1`, `AGC=128` saturated, `MAG≈1667`) against a **healthy AS5600 magnet** (**Z-axis** on `I2C4`, `J43` + `J35` 3.3 V: `STATUS=0x27`, `AGC=71`, `MAG≈2124`).
 
-This dataset serves as the **Before (Weak X Magnet, `AGC=128`, `ML=1`)** thesis baseline for direct comparison against the intermediate adjusted run ([`as5600_x_marginal_gap_20261208`](../as5600_x_marginal_gap_20261208/README.md)) and the final 3D-printed close-enclosure run.
+This dataset serves as the **Before (Weak X Magnet, `AGC=128`, `ML=1`)** thesis baseline for direct comparison against the intermediate adjusted run ([`as5600_x_marginal_gap_20261208`](../as5600_x_marginal_gap_20261208/README.md)) and the final 3D-printed close-enclosure run ([`as5600_x_fixed_enclosure_20261208`](../as5600_x_fixed_enclosure_20261208/README.md)).
 
 > [!NOTE]
 > **Provenance & Axis-Label Normalization (2026-12-08):** During the original `2026-12-06` bench capture, the two unmounted NEMA 17 motor plugs were swapped on the Octopus Pro (`MOTOR0` ↔ `MOTOR1`), which temporarily inverted firmware axis labels (`x` ↔ `z`). All structured datasets (`.csv`, `.jsonl`, `.json`), regenerated Python figures (`fig1`–`fig4`), and MATLAB R2025b outputs (`matlab_as5600_analysis/`) in this directory have been normalized to the canonical [`docs/hardware/wiring.md`](../../../hardware/wiring.md) axis assignment (`X = MOTOR0 + I2C1 J73`, `Z = MOTOR1 + I2C4 J43+J35`), verified by exact 360° INL fingerprint match (`0.58°` P2P phase-for-phase on `I2C1/J73`) against the `2026-12-08` capture. The raw serial transcript [`phase1_baseline_dump.log`](phase1_baseline_dump.log) is preserved verbatim with its original pre-correction firmware labels (`AS5600 Z` = physical `X / I2C1`, `AS5600 X` = physical `Z / I2C4`).
@@ -137,6 +137,6 @@ Compare directly against [`as5600_x_marginal_gap_20261208`](../as5600_x_marginal
 uv run --with pyserial --with polars --with numpy --with scipy --with matplotlib `
     python MotorControls/MotionFirmware/tools/as5600_magnet_study.py compare `
     --before docs/testing/records/as5600_weak_magnet_baseline_20261206 `
-    --after  docs/testing/records/as5600_x_fixed_enclosure_<YYYYMMDD> `
-    --axis x --out docs/testing/records/as5600_x_comparison_<YYYYMMDD>
+    --after  docs/testing/records/as5600_x_fixed_enclosure_20261208 `
+    --axis x --out docs/testing/records/as5600_x_fixed_enclosure_20261208
 ```

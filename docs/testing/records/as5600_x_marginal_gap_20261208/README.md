@@ -5,7 +5,7 @@ Quantitative bench characterization with the **canonical `docs/hardware/wiring.m
 - **X-axis (`MOTOR0`, `I2C1` / `J73`):** `STATUS = 0x27` (`MD=1, ML=0, MH=0`), **`AGC = 121–123`** (94.5–96.1% FS — **only 5–7 counts headroom** below the 128 ceiling), `MAG = 2079–2139` (`2115.2` mean across 360°).
 - **Z-axis (`MOTOR1`, `I2C4` / `J43` + `J35` 3.3 V):** `STATUS = 0x67` (`MD=1, ML=0, MH=0`), **`AGC = 73–73`** (57.0% FS — **55 counts headroom**), `MAG = 2108–2130` (`2121.9` mean across 360°).
 
-This dataset captures the **Intermediate / Marginal X Airgap (`AGC ≈ 121–123`, `ML = 0`)** operating point — sitting cleanly between the saturated `I2C1 / J73` weak-magnet state (`AGC = 128`, `ML = 1`, `MAG ≈ 1667`) and the upcoming **Final 3D-Printed Close Enclosure** run (target `AGC ≈ 55–80`).
+This dataset captures the **Intermediate / Marginal X Airgap (`AGC ≈ 121–123`, `ML = 0`)** operating point — sitting cleanly between the saturated `I2C1 / J73` weak-magnet baseline ([`as5600_weak_magnet_baseline_20261206`](../as5600_weak_magnet_baseline_20261206/README.md), `AGC = 128`, `ML = 1`, `MAG ≈ 1667`) and the completed **Final 3D-Printed Close Enclosure** run ([`as5600_x_fixed_enclosure_20261208`](../as5600_x_fixed_enclosure_20261208/README.md), `AGC = 36–38`).
 
 ---
 
@@ -107,14 +107,14 @@ Overlay of the same physical **X (`I2C1 / J73`)** motor and magnet from [`as5600
 
 ---
 
-## 5. Next Step (Once the 3D-Printed X Enclosure Is Installed)
+## 5. Completed Follow-Up — Final 3D-Printed X Enclosure
 
-1. Mount the new closer 3D-printed AS5600 enclosure on **X (`MOTOR0`, `J73`)** — target **`AGC ≈ 55–80`** while keeping the great radial centering (`H1 = 0.089°`, `INL P2P = 0.58°`).
-2. Re-run the same 3-profile capture into `docs/testing/records/as5600_x_fixed_enclosure_<YYYYMMDD>/` and run:
+1. The closer 3D-printed AS5600 enclosure on **X (`MOTOR0`, `J73`)** has been mounted and characterized in [`as5600_x_fixed_enclosure_20261208`](../as5600_x_fixed_enclosure_20261208/README.md) (`AGC = 36–38`, `ML = 0`, 4/4 PASS, `0.000°` repeatability; `INL P2P = 1.81°` due to near-field/mount harmonics).
+2. Re-run or reproduce the before-vs-after comparison with:
    ```powershell
    uv run --with pyserial --with polars --with numpy --with scipy --with matplotlib `
        python MotorControls/MotionFirmware/tools/as5600_magnet_study.py compare `
        --before docs/testing/records/as5600_x_marginal_gap_20261208 `
-       --after  docs/testing/records/as5600_x_fixed_enclosure_<YYYYMMDD> `
-       --axis x --out docs/testing/records/as5600_x_comparison_<YYYYMMDD>
+       --after  docs/testing/records/as5600_x_fixed_enclosure_20261208 `
+       --axis x --out docs/testing/records/as5600_x_fixed_enclosure_20261208
    ```
