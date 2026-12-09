@@ -9,13 +9,14 @@
 """Export the 6-phase assembled XZ-Manipulator RTT diagnostics into an interactive .rrd replay.
 
 Features:
-- 3D Assembled XZ-Manipulator Digital Twin (/gantry3d): calibrated cantilever frame, soft-limit
-  workspace wireframe, vertically-moving Z carriage + horizontal X cantilever rail, moving X
-  head, rotating 3D R-axis gripper pointer, live end-effector trajectory trail, and thermally
-  color-mapped TMC2240 heatsinks on the SKR Octopus Pro V1.1 PCB.
-- Full-rate (500 Hz) columnar time series: linear positions (mm) & R angle (deg), PLL velocities,
-  TMC2240 StallGuard4 (X/Z/R), dynamic following error (um), die temperatures & CS_ACTUAL,
-  and 24 V supply rail (VM) + AS5600 magnetic flux (MAG).
+- Real Siemens NX CAD 3D Digital Twin (/gantry3d): loads color-preserving kinematic GLBs built
+  from Hardware/CAD/FullAsm.stpx (static 40x40 Z column + rail + top bearing + Z stepper/AS5600,
+  spinning T8x8 leadscrew + flexible coupler, gliding Z carriage + cantilevered X boom + X motor,
+  sliding X-Carriage saddle + R NEMA-11 stepper, and counter-rotating meshing 20T gold spur gears
+  + yawing hexagonal gripper with index marker), plus soft-limit workspace wireframe, live amber
+  nozzle trajectory trail, and thermally color-mapped TMC2240 heatsinks on the Octopus Pro PCB.
+- Full-rate (500 Hz) columnar time series for all kinematic, PLL velocity, StallGuard4, and
+  following-error channels, plus lossless 25 Hz slow-polled SPI/I2C channels (temp, CS, VM, MAG).
 - Executive Markdown Scorecard (/summary) & Phase/Step Event Timeline (/events).
 """
 
@@ -44,6 +45,32 @@ COL_Z = [16, 185, 129]
 COL_R = [167, 139, 250]
 COL_AMBER = [251, 191, 36]
 COL_RED = [244, 63, 94]
+
+# Exact CAD kinematic pivots (meters) in FullAsm.stpx coordinate frame:
+#   CAD +Z = vertical Z axis (leadscrew at X=61 mm, Y=0 mm)
+#   CAD +Y = horizontal X-boom axis (MGN12 rail along Y=[-30, 270] mm)
+#   CAD +X = front depth (X-Carriage shelf protrudes along +X)
+PIVOT_LEADSCREW = [0.061, 0.0, 0.0]
+PIVOT_R_MOTOR = [0.13172, 0.11938, 0.003]
+PIVOT_R_NOZZLE = [0.15140, 0.09670, 0.003]
+NOZZLE_TIP_CAD = [0.15140, 0.09670, -0.035]  # bottom tip of hex gripper at CAD pose
+
+# Offsets mapping hardware homed coordinates (x_mm, z_mm) -> CAD displacement (dy_m, dz_m):
+#   Z: CAD pose sits at z_mm = 20.0 mm so z=[0..93.7] maps to dz=[-20.0..+73.7] mm
+#      (clears flexible coupler below and stops 2 mm shy of ZaxisTopMount at Z=150 mm)
+#   X: CAD pose sits at x_mm = 38.0 mm so x=[0..224.0] maps to dy=[-38.0..+186.0] mm
+#      (soft min 10 mm clears ZGantry cleanly; soft max 213.8 mm reaches far tip of MGN12 rail)
+CAD_Z_REF_MM = 20.0
+CAD_X_REF_MM = 38.0
+
+CAD_GLB_FILES = (
+    "static_column.glb",
+    "z_leadscrew.glb",
+    "z_boom.glb",
+    "x_saddle.glb",
+    "r_motor_gear.glb",
+    "r_nozzle_gear.glb",
+)
 
 PHASES = [
     ("A1_Homing_Repeatability", "phase_a1_homing_repeatability.csv", "phase_a1_homing"),
@@ -122,6 +149,7 @@ def build_scorecard_md(summary: dict) -> str:
     bl = a2["backlash_midpoint"]
     tf = a5["thermal_fit"]
     gb = a6["gravity_backdrive_on_off"]
+    ret = a5["net_return_err_cnt"]
 
     total_s = sum(summary[k]["timing"]["samples"] for _, _, k in PHASES)
     total_d = sum(summary[k]["timing"]["fw_drop"] for _, _, k in PHASES)
@@ -136,26 +164,40 @@ def build_scorecard_md(summary: dict) -> str:
         f"- **A4 3-Axis Pick-and-Place:** `{a4['cycles_completed']}` cycles, mean `{a4['mean_cycle_time_s']:.2f} s` (`{a4['throughput_picks_per_min']:.1f} picks/min`), R `MSCNT=0` = **`{a4['all_mscnt_zero']}`**\n"
         f"- **A5 2-Min Loaded Thermal Soak:** `{a5['soak_cycles']}` cycles (`X {a5['total_distance_m']['X']:.1f} m`, `Z {a5['total_distance_m']['Z']:.1f} m`); "
         f"X `{tf['X']['t_start_c']:.1f} -> {tf['X']['t_end_c']:.1f} °C` (`T\u221e {tf['X']['projected_plateau_c']:.1f} °C`), "
-        f"Z `{tf['Z']['t_start_c']:.1f} -> {tf['Z']['t_end_c']:.1f} °C` (`T\u221e {tf['Z']['projected_plateau_c']:.1f} °C`)\n"
+        f"Z `{tf['Z']['t_start_c']:.1f} -> {tf['Z']['t_end_c']:.1f} °C` (`T\u221e {tf['Z']['projected_plateau_c']:.1f} °C`), "
+        f"return err `X {ret['X']:+d} cnt`, `Z {ret['Z']:+d} cnt`\n"
         f"- **A6 Standstill & Gravity Hold:** Z `OFF` back-drive drop = **`{gb['Z_shift_um']:+.1f} µm`** (`{'PASS' if gb['Z_self_locking_pass'] else 'CHECK'}`); "
         f"HOLD jitter X `{a6['HOLD']['X']['std_um']:.1f} µm`, Z `{a6['HOLD']['Z']['std_um']:.1f} µm`\n"
     )
 
 
-def build_blueprint(x_span_m: float, z_span_m: float) -> rrb.Blueprint:
-    cx = x_span_m * 0.5
-    cz = z_span_m * 0.5 + 0.04
-    dist = max(x_span_m, z_span_m, 0.25) * 1.9
+def build_blueprint(use_cad: bool, x_span_m: float, z_span_m: float) -> rrb.Blueprint:
+    if use_cad:
+        # Front-isometric studio angle matching the Siemens NX assembly view:
+        # Z column on left, X boom extending upper-right (+Y), X-Carriage & R head facing front (+X)
+        eye_pos = [0.46, -0.24, 0.21]
+        look_at = [0.08, 0.09, 0.01]
+        view_name = (
+            "3D CAD XZ-Manipulator Digital Twin (FullAsm.stpx + Live X/Z/R & Thermal)"
+        )
+    else:
+        cx = x_span_m * 0.5
+        cz = z_span_m * 0.5 + 0.04
+        dist = max(x_span_m, z_span_m, 0.25) * 1.9
+        eye_pos = [cx + 0.08, -dist, cz + 0.14]
+        look_at = [cx, 0.0, cz]
+        view_name = "3D Assembled XZ-Manipulator Digital Twin (X / Z / R + Thermal)"
+
     return rrb.Blueprint(
         rrb.Horizontal(
             rrb.Vertical(
                 rrb.Spatial3DView(
                     origin="/gantry3d",
-                    name="3D Assembled XZ-Manipulator Digital Twin (X / Z / R + Thermal)",
-                    background=rrb.Background(color=[14, 18, 28]),
+                    name=view_name,
+                    background=rrb.Background(color=[16, 20, 30]),
                     eye_controls=rrb.EyeControls3D(
-                        position=[cx + 0.08, -dist, cz + 0.14],
-                        look_target=[cx, 0.0, cz],
+                        position=eye_pos,
+                        look_target=look_at,
                         eye_up=[0.0, 0.0, 1.0],
                     ),
                 ),
@@ -206,8 +248,82 @@ def build_blueprint(x_span_m: float, z_span_m: float) -> rrb.Blueprint:
     )
 
 
-def log_static_gantry(cal: dict) -> tuple[float, float]:
-    """Log static cantilever frame, leadscrew column, soft-limit box, and Octopus PCB."""
+def has_cad_glbs(cad_glb_dir: Path) -> bool:
+    return all((cad_glb_dir / name).exists() for name in CAD_GLB_FILES)
+
+
+def log_static_cad_scene(cad_glb_dir: Path, cal: dict) -> None:
+    """Log real Siemens NX CAD GLB meshes, soft-limit nozzle box, and Octopus PCB."""
+    rr.log("/gantry3d", rr.ViewCoordinates.RIGHT_HAND_Z_UP, static=True)
+
+    # Static 40x40 column, Z rail, top plate + KFL08 bearing, Z stepper + Z AS5600
+    rr.log(
+        "/gantry3d/static_column",
+        rr.Asset3D(path=cad_glb_dir / "static_column.glb"),
+        static=True,
+    )
+    # Rotating T8x8 leadscrew + flexible coupler + Z magnet (parented transform animates spin)
+    rr.log(
+        "/gantry3d/z_leadscrew/mesh",
+        rr.Asset3D(path=cad_glb_dir / "z_leadscrew.glb"),
+        static=True,
+    )
+    # Translating Z carriage + cantilevered 20x20 X boom + MGN12 rail + X motor/AS5600
+    rr.log(
+        "/gantry3d/z_boom/mesh",
+        rr.Asset3D(path=cad_glb_dir / "z_boom.glb"),
+        static=True,
+    )
+    # Translating X saddle + MGN12C + belt tabs + R NEMA-11 stepper + collar
+    rr.log(
+        "/gantry3d/x_saddle/mesh",
+        rr.Asset3D(path=cad_glb_dir / "x_saddle.glb"),
+        static=True,
+    )
+    # Counter-rotating meshing 20T gold spur gears + hex gripper (children of /gantry3d/x_saddle)
+    rr.log(
+        "/gantry3d/x_saddle/r_motor_gear/mesh",
+        rr.Asset3D(path=cad_glb_dir / "r_motor_gear.glb"),
+        static=True,
+    )
+    rr.log(
+        "/gantry3d/x_saddle/r_nozzle_gear/mesh",
+        rr.Asset3D(path=cad_glb_dir / "r_nozzle_gear.glb"),
+        static=True,
+    )
+
+    # Calibrated soft-limit workspace wireframe at exact hex nozzle tip plane (X = 151.4 mm)
+    y0 = NOZZLE_TIP_CAD[1] + (cal["X"]["soft_min_mm"] - CAD_X_REF_MM) * 1e-3
+    y1 = NOZZLE_TIP_CAD[1] + (cal["X"]["soft_max_mm"] - CAD_X_REF_MM) * 1e-3
+    z0 = NOZZLE_TIP_CAD[2] + (cal["Z"]["soft_min_mm"] - CAD_Z_REF_MM) * 1e-3
+    z1 = NOZZLE_TIP_CAD[2] + (cal["Z"]["soft_max_mm"] - CAD_Z_REF_MM) * 1e-3
+    nx = NOZZLE_TIP_CAD[0]
+    rr.log(
+        "/gantry3d/static/soft_limits",
+        rr.LineStrips3D(
+            [[[nx, y0, z0], [nx, y1, z0], [nx, y1, z1], [nx, y0, z1], [nx, y0, z0]]],
+            colors=[[52, 211, 153]],
+            radii=[0.0012],
+        ),
+        static=True,
+    )
+
+    # SKR Octopus Pro V1.1 controller PCB placed cleanly behind the Z column base
+    rr.log(
+        "/gantry3d/static/octopus_pcb",
+        rr.Boxes3D(
+            centers=[[-0.10, 0.08, -0.145]],
+            sizes=[[0.09, 0.16, 0.006]],
+            colors=[[24, 34, 48]],
+            labels=["SKR Octopus Pro V1.1 (STM32H723ZE)"],
+            fill_mode="solid",
+        ),
+        static=True,
+    )
+
+
+def log_static_procedural_gantry(cal: dict) -> tuple[float, float]:
+    """Fallback lightweight box gantry if Hardware/CAD/glb/*.glb has not been built."""
     rr.log("/gantry3d", rr.ViewCoordinates.RIGHT_HAND_Z_UP, static=True)
     x_tr = max(cal["X"]["travel_mm"], 80.0) * 1e-3
     z_tr = max(cal["Z"]["travel_mm"], 80.0) * 1e-3
@@ -215,7 +331,6 @@ def log_static_gantry(cal: dict) -> tuple[float, float]:
     z_s0, z_s1 = cal["Z"]["soft_min_mm"] * 1e-3, cal["Z"]["soft_max_mm"] * 1e-3
     z_base = 0.04
 
-    # Base extrusion + Z vertical column (at x = -0.045)
     rr.log(
         "/gantry3d/static/frame",
         rr.Boxes3D(
@@ -235,19 +350,6 @@ def log_static_gantry(cal: dict) -> tuple[float, float]:
         ),
         static=True,
     )
-
-    # T8x8 leadscrew shaft along Z column
-    rr.log(
-        "/gantry3d/static/leadscrew",
-        rr.LineStrips3D(
-            [[[-0.022, 0.0, z_base], [-0.022, 0.0, z_base + z_tr + 0.05]]],
-            colors=[[190, 200, 215]],
-            radii=[0.004],
-        ),
-        static=True,
-    )
-
-    # Soft-limit workspace wireframe rectangle in X-Z plane
     rr.log(
         "/gantry3d/static/soft_limits",
         rr.LineStrips3D(
@@ -265,40 +367,30 @@ def log_static_gantry(cal: dict) -> tuple[float, float]:
         ),
         static=True,
     )
-
-    # SKR Octopus Pro V1.1 PCB behind base
-    rr.log(
-        "/gantry3d/static/octopus_pcb",
-        rr.Boxes3D(
-            centers=[[x_tr * 0.5, 0.12, 0.010]],
-            sizes=[[0.18, 0.09, 0.006]],
-            colors=[[24, 34, 48]],
-            labels=["SKR Octopus Pro V1.1 (STM32H723ZE)"],
-            fill_mode="solid",
-        ),
-        static=True,
-    )
     return x_tr, z_tr
 
 
-def export_rrd(record_dir: Path, out_rrd: Path) -> None:
+def export_rrd(record_dir: Path, out_rrd: Path, cad_glb_dir: Path) -> None:
     summary = json.loads((record_dir / "summary.json").read_text(encoding="utf-8"))
     cal = summary["calibrated_workspace"]
     x_tr = max(cal["X"]["travel_mm"], 80.0) * 1e-3
     z_tr = max(cal["Z"]["travel_mm"], 80.0) * 1e-3
-    z_base = 0.04
+    use_cad = has_cad_glbs(cad_glb_dir)
 
     rr.init("xz_manipulator_assembled_diagnostics_20261210", spawn=False)
-    rr.save(str(out_rrd), default_blueprint=build_blueprint(x_tr, z_tr))
+    rr.save(str(out_rrd), default_blueprint=build_blueprint(use_cad, x_tr, z_tr))
 
-    log_static_gantry(cal)
+    if use_cad:
+        log_static_cad_scene(cad_glb_dir, cal)
+    else:
+        log_static_procedural_gantry(cal)
+
     rr.log(
         "/summary",
         rr.TextDocument(build_scorecard_md(summary), media_type="text/markdown"),
         static=True,
     )
 
-    # Series styling (static)
     series_styles = [
         ("/plots/position/X_mm", COL_X, "X Position (mm)"),
         ("/plots/position/Z_mm", COL_Z, "Z Position (mm)"),
@@ -321,7 +413,7 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> None:
     for path, col, name in series_styles:
         rr.log(path, rr.SeriesLines(colors=[col], names=[name]), static=True)
 
-    # Concatenate all 6 phases monotonically along a unified "diag_time" timeline
+    # Concatenate all 6 phases monotonically along unified "diag_time" timeline
     t_offset_s = 0.0
     all_t: list[np.ndarray] = []
     all_x_mm: list[np.ndarray] = []
@@ -343,7 +435,7 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> None:
     all_zmg: list[np.ndarray] = []
 
     event_rows: list[tuple[float, str]] = []
-    anim_frames: list[tuple[float, float, float, float, float, float, str]] = []
+    anim_frames: list[tuple[float, float, float, float, float, float]] = []
 
     for phase_name, csv_name, _sum_key in PHASES:
         csv_path = record_dir / csv_name
@@ -354,7 +446,6 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> None:
             continue
 
         t_raw = df["t_s"].to_numpy().astype(np.float64)
-        # Guarantee strictly monotonic timestamps inside each CSV
         dt = np.diff(t_raw, prepend=t_raw[0] - 0.002)
         dt = np.maximum(dt, 1e-4)
         t_mono = np.cumsum(dt)
@@ -395,7 +486,6 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> None:
         all_xmg.append(df["x_mag"].to_numpy().astype(np.float64) / 100.0)
         all_zmg.append(df["z_mag"].to_numpy().astype(np.float64) / 100.0)
 
-        # Extract phase/tag transition events
         tags = df["phase_tag"].to_list()
         event_rows.append(
             (float(t_mono[0]), f"=== START {phase_name} ({df.height:,} samples) ===")
@@ -406,28 +496,26 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> None:
                 event_rows.append((float(ti), f"[{phase_name}] -> {tg}"))
                 prev_tg = tg
 
-        # Subsample ~12 Hz for smooth 3D gantry animation (keeps .rrd compact < 25 MiB)
-        stride = max(1, round(500.0 / 12.0))
+        # 20 Hz lightweight Transform3D animation (~8,700 frames)
+        stride = max(1, round(500.0 / 20.0))
+        x_max_mm = cal["X"]["travel_mm"]
+        z_max_mm = cal["Z"]["travel_mm"]
         for idx in range(0, df.height, stride):
-            xm_clamped = float(np.clip(x_mm[idx] * 1e-3, -0.02, x_tr + 0.02))
-            zm_clamped = float(np.clip(z_mm[idx] * 1e-3, -0.02, z_tr + 0.02))
             anim_frames.append(
                 (
                     float(t_mono[idx]),
-                    xm_clamped,
-                    zm_clamped,
+                    float(np.clip(x_mm[idx], -5.0, x_max_mm + 5.0)),
+                    float(np.clip(z_mm[idx], -5.0, z_max_mm + 5.0)),
                     float(r_deg[idx]),
                     float(xt[idx]),
                     float(zt[idx]),
-                    f"{phase_name} | {tags[idx]}",
                 )
             )
 
         t_offset_s = float(t_mono[-1]) + 2.0
 
     # Columnar send: full 500 Hz for all 10 kinematic/SG4/following-error series,
-    # 25 Hz (::20) for slow-polled (<=10 Hz) SPI/I2C channels (temp, CS, VM, MAG)
-    # so the .rrd stays lossless in bandwidth yet compact (< 40 MiB for Git).
+    # lossless 25 Hz (::20) for slow-polled (<=10 Hz) SPI/I2C channels (temp, CS, VM, MAG).
     t_cat = np.concatenate(all_t)
     t_col_fast = rr.TimeColumn("diag_time", duration=t_cat)
     slow_stride = 20
@@ -464,77 +552,108 @@ def export_rrd(record_dir: Path, out_rrd: Path) -> None:
             entity, indexes=[t_col_slow], columns=rr.Scalars.columns(scalars=arr)
         )
 
-    # Log events strictly in time order
     event_rows.sort(key=lambda x: x[0])
     for ti, msg in event_rows:
         rr.set_time("diag_time", duration=ti)
         rr.log("/events", rr.TextLog(msg))
 
-    # Log 12 Hz 3D digital twin frames + glowing trail
+    # Animate 3D digital twin
     trail: list[list[float]] = []
-    for ti, xm, zm, rdeg, xt_c, zt_c, lbl in anim_frames:
+    for f_idx, (ti, x_mm_i, z_mm_i, r_deg_i, xt_c, zt_c) in enumerate(anim_frames):
         rr.set_time("diag_time", duration=ti)
-        z_world = z_base + zm
-        # Moving Z carriage + horizontal X cantilever rail
-        rr.log(
-            "/gantry3d/moving/x_cantilever_rail",
-            rr.Boxes3D(
-                centers=[
-                    [-0.032, 0.0, z_world],
-                    [x_tr * 0.5, 0.0, z_world],
-                ],
-                sizes=[
-                    [0.032, 0.048, 0.034],
-                    [x_tr + 0.05, 0.022, 0.022],
-                ],
-                colors=[COL_Z, [71, 85, 105]],
-                labels=[f"Z={zm * 1000:.1f}mm", ""],
-                fill_mode="solid",
-            ),
-        )
-        # Moving X head carriage + R rotation needle
-        rad = math.radians(rdeg)
-        p_head = [xm, -0.018, z_world]
-        p_tip = [xm + 0.026 * math.cos(rad), -0.026, z_world + 0.026 * math.sin(rad)]
-        rr.log(
-            "/gantry3d/moving/x_head",
-            rr.Boxes3D(
-                centers=[[xm, -0.012, z_world]],
-                sizes=[[0.030, 0.028, 0.034]],
-                colors=[COL_X],
-                labels=[f"X={xm * 1000:.1f}mm | R={rdeg:.1f}°"],
-                fill_mode="solid",
-            ),
-        )
-        rr.log(
-            "/gantry3d/moving/r_gripper_pointer",
-            rr.LineStrips3D([[p_head, p_tip]], colors=[COL_R], radii=[0.003]),
-        )
-        # Thermally color-mapped TMC2240 heatsinks on Octopus PCB
-        rr.log(
-            "/gantry3d/moving/heatsinks",
-            rr.Boxes3D(
-                centers=[
-                    [x_tr * 0.5 - 0.045, 0.12, 0.022],
-                    [x_tr * 0.5 + 0.045, 0.12, 0.022],
-                ],
-                sizes=[[0.022, 0.022, 0.014], [0.022, 0.022, 0.014]],
-                colors=[temp_to_rgb(xt_c), temp_to_rgb(zt_c)],
-                labels=[f"X {xt_c:.1f}°C", f"Z {zt_c:.1f}°C"],
-                fill_mode="solid",
-            ),
-        )
-        trail.append([xm, -0.022, z_world])
-        if len(trail) > 80:
-            trail = trail[-80:]
-        if len(trail) >= 2:
+        if use_cad:
+            dy_m = (x_mm_i - CAD_X_REF_MM) * 1e-3
+            dz_m = (z_mm_i - CAD_Z_REF_MM) * 1e-3
+            lead_rad = (z_mm_i / Z_MM_PER_REV) * 2.0 * math.pi
+
             rr.log(
-                "/gantry3d/moving/trail",
-                rr.LineStrips3D([trail], colors=[COL_AMBER], radii=[0.0014]),
+                "/gantry3d/z_leadscrew",
+                rr.Transform3D(
+                    translation=PIVOT_LEADSCREW,
+                    rotation=rr.RotationAxisAngle(
+                        axis=[0.0, 0.0, 1.0], radians=lead_rad
+                    ),
+                ),
+            )
+            rr.log(
+                "/gantry3d/z_boom",
+                rr.Transform3D(translation=[0.0, 0.0, dz_m]),
+            )
+            rr.log(
+                "/gantry3d/x_saddle",
+                rr.Transform3D(translation=[0.0, dy_m, dz_m]),
+            )
+            rr.log(
+                "/gantry3d/x_saddle/r_motor_gear",
+                rr.Transform3D(
+                    translation=PIVOT_R_MOTOR,
+                    rotation=rr.RotationAxisAngle(
+                        axis=[0.0, 0.0, 1.0], degrees=r_deg_i
+                    ),
+                ),
+            )
+            rr.log(
+                "/gantry3d/x_saddle/r_nozzle_gear",
+                rr.Transform3D(
+                    translation=PIVOT_R_NOZZLE,
+                    rotation=rr.RotationAxisAngle(
+                        axis=[0.0, 0.0, 1.0], degrees=-r_deg_i
+                    ),
+                ),
             )
 
+            tip = [
+                NOZZLE_TIP_CAD[0],
+                NOZZLE_TIP_CAD[1] + dy_m,
+                NOZZLE_TIP_CAD[2] + dz_m,
+            ]
+            trail.append(tip)
+            if len(trail) > 90:
+                trail = trail[-90:]
+            if len(trail) >= 2:
+                rr.log(
+                    "/gantry3d/moving/trail",
+                    rr.LineStrips3D([trail], colors=[COL_AMBER], radii=[0.0014]),
+                )
+
+            # Update thermal heatsink blocks & HUD readout at 5 Hz (every 4th frame)
+            if f_idx % 4 == 0:
+                rr.log(
+                    "/gantry3d/moving/heatsinks",
+                    rr.Boxes3D(
+                        centers=[[-0.10, 0.04, -0.134], [-0.10, 0.12, -0.134]],
+                        sizes=[[0.022, 0.022, 0.014], [0.022, 0.022, 0.014]],
+                        colors=[temp_to_rgb(xt_c), temp_to_rgb(zt_c)],
+                        labels=[f"X {xt_c:.1f}°C", f"Z {zt_c:.1f}°C"],
+                        fill_mode="solid",
+                    ),
+                )
+                rr.log(
+                    "/gantry3d/moving/nozzle_tip",
+                    rr.Points3D(
+                        [tip],
+                        colors=[COL_AMBER],
+                        radii=[0.003],
+                        labels=[f"X={x_mm_i:.1f} Z={z_mm_i:.1f} R={r_deg_i:.1f}°"],
+                    ),
+                )
+        else:
+            xm, zm = x_mm_i * 1e-3, z_mm_i * 1e-3
+            z_world = 0.04 + zm
+            rr.log(
+                "/gantry3d/moving/x_head",
+                rr.Boxes3D(
+                    centers=[[xm, -0.012, z_world]],
+                    sizes=[[0.030, 0.028, 0.034]],
+                    colors=[COL_X],
+                    labels=[f"X={x_mm_i:.1f}mm Z={z_mm_i:.1f}mm R={r_deg_i:.1f}°"],
+                    fill_mode="solid",
+                ),
+            )
+
+    mode = "CAD GLB (FullAsm.stpx)" if use_cad else "procedural fallback"
     print(
-        f"Saved {out_rrd} ({len(t_cat):,} 500 Hz samples, {len(anim_frames):,} 3D frames)"
+        f"Saved {out_rrd} [{mode}] ({len(t_cat):,} 500 Hz samples, {len(anim_frames):,} 3D frames)"
     )
 
 
@@ -547,11 +666,12 @@ def main() -> int:
         default=Path("docs/testing/records/rtt_assembled_full_diagnostics_20261210"),
     )
     ap.add_argument("--out", type=Path, default=None)
+    ap.add_argument("--cad-glb-dir", type=Path, default=Path("Hardware/CAD/glb"))
     args = ap.parse_args()
     out_rrd = args.out or (
         args.record_dir / "rtt_assembled_full_diagnostics_20261210.rrd"
     )
-    export_rrd(args.record_dir, out_rrd)
+    export_rrd(args.record_dir, out_rrd, args.cad_glb_dir)
     return 0
 
 

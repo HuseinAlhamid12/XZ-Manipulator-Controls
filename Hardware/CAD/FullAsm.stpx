@@ -1,0 +1,1975 @@
+<?xml version="1.0"?>
+<n0:Uos xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:n0="http://standards.iso.org/iso/ts/10303/-3001/-ed-1/tech/xml-schema/bo_model" xmlns:cmn="http://standards.iso.org/iso/ts/10303/-3000/-ed-1/tech/xml-schema/common" xsi:schemaLocation="http://standards.iso.org/iso/ts/10303/-3001/-ed-1/tech/xml-schema/bo_model http://standards.iso.org/iso/ts/10303/-3001/-ed-1/tech/xml-schema/bo_model/bom.xsd">
+	<Header xmlns="">
+		<Name>Siemens PLM Software</Name>
+		<Documentation>CAx-IF Rec.Pracs.---AP242 BO Model XML Assembly Structure---0.15---2014-10-28</Documentation>
+	</Header>
+	<DataContainer xsi:type="n0:AP242DataContainer">
+		<ExchangeContext uid="ecs--ectxt">
+			<DefaultLanguage>en-US</DefaultLanguage>
+			<DefaultUnit uidRef="ecs--unit" />
+			<Description>
+				<CharacterString>AP242 BO Model XML Assembly Structure exchange</CharacterString>
+			</Description>
+		</ExchangeContext>
+		<ExternalClassSystem uid="ecs--dcat">
+			<Id id="document type">
+				<Identifier uid="dcat--documenttype-id1" id="document type" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</ExternalClassSystem>
+		<ExternalClassSystem uid="ecs--dtp">
+			<Id id="file type">
+				<Identifier uid="dtp--filetype-id1" id="file type" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</ExternalClassSystem>
+		<ExternalClassSystem uid="ecs--gmr">
+			<Id id="geometric model relation type">
+				<Identifier uid="dtp--gmr-id1" id="geometric model relation type" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</ExternalClassSystem>
+		<ExternalClassSystem uid="ecs--pcat">
+			<Id id="part type">
+				<Identifier uid="pcat--parttype-id1" id="part type" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</ExternalClassSystem>
+		<ExternalClassSystem uid="ecs--nauo">
+			<Id id="part view occurrence relation type">
+				<Identifier uid="ecs--nauo-id1" id="part view occurrence relation type" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</ExternalClassSystem>
+		<Class uid="dcat--document">
+			<DefinedIn uidRef="ecs--dcat" />
+			<Id id="document">
+				<Identifier uid="dcat--document--id1" id="document" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</Class>
+		<Class uid="dcat--geometryfile">
+			<DefinedIn uidRef="ecs--dcat" />
+			<Id id="geometryfile">
+				<Identifier uid="dcat--geometryfile--id1" id="geometryfile" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</Class>
+		<Class uid="dcat--3Dgeometry">
+			<DefinedIn uidRef="ecs--dcat" />
+			<Id id="3Dgeometry">
+				<Identifier uid="dcat--3Dgeometry--id1" id="3Dgeometry" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</Class>
+		<Class uid="dtp--CATProduct">
+			<DefinedIn uidRef="ecs--dtp" />
+			<Id id="CATProduct">
+				<Identifier uid="dtp--CATProduct--id1" id="CATProduct" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</Class>
+		<Class uid="dtp--CATPart">
+			<DefinedIn uidRef="ecs--dtp" />
+			<Id id="CATPart">
+				<Identifier uid="dtp--CATPart--id1" id="CATPart" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</Class>
+		<Class uid="dtp--Model">
+			<DefinedIn uidRef="ecs--dtp" />
+			<Id id="model">
+				<Identifier uid="dtp--Model--id1" id="model" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</Class>
+		<Class uid="dtp--CGR">
+			<DefinedIn uidRef="ecs--dtp" />
+			<Id id="cgr">
+				<Identifier uid="dtp--CGR--id1" id="cgr" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</Class>
+		<Class uid="dtp--JT">
+			<DefinedIn uidRef="ecs--dtp" />
+			<Id id="JT">
+				<Identifier uid="dtp--JT--id1" id="JT" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</Class>
+		<Class uid="ccs--cartesian">
+			<Id id="cartesian">
+				<Identifier uid="ccs--cartesian--id1" id="cartesian" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</Class>
+		<Class uid="gmr--decomposition">
+			<DefinedIn uidRef="ecs--gmr" />
+			<Id id="decomposition">
+				<Identifier uid="gmr--decomposition--id1" id="decomposition" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</Class>
+		<Class uid="pcat--part">
+			<DefinedIn uidRef="ecs--pcat" />
+			<Id id="piece part">
+				<Identifier uid="pcat--part--id1" id="piece part" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</Class>
+		<Class uid="pcat--assembly">
+			<DefinedIn uidRef="ecs--pcat" />
+			<Id id="product">
+				<Identifier uid="pcat--assembly--id1" id="product" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</Class>
+		<Class uid="nauo--assembly">
+			<DefinedIn uidRef="ecs--nauo" />
+			<Id id="assembly">
+				<Identifier uid="nauo--assembly--id1" id="assembly" idContextRef="org--0xbc66cf8" />
+			</Id>
+		</Class>
+		<FormatProperty uid="ffp--XML">
+			<DataFormat>
+				<ClassString>XML</ClassString>
+			</DataFormat>
+		</FormatProperty>
+		<FormatProperty uid="ffp--CATIAV4">
+			<DataFormat>
+				<ClassString>CATIA V4</ClassString>
+			</DataFormat>
+		</FormatProperty>
+		<FormatProperty uid="ffp--CATIAV5">
+			<DataFormat>
+				<ClassString>CATIA V5</ClassString>
+			</DataFormat>
+		</FormatProperty>
+		<FormatProperty uid="ffp--CGR">
+			<DataFormat>
+				<ClassString>CGR</ClassString>
+			</DataFormat>
+		</FormatProperty>
+		<Organization uid="org--0xbc66cf8">
+			<Id id="" />
+			<Name>
+				<CharacterString />
+			</Name>
+			<OrganizationTypes>
+				<ClassString>Siemens PLM Software</ClassString>
+			</OrganizationTypes>
+		</Organization>
+		<GeometricCoordinateSpace uid="ccs--origin">
+			<DimensionCount>3</DimensionCount>
+			<Id id="" />
+		</GeometricCoordinateSpace>
+		<ViewContext uid="ac--mechanicaldesign--design">
+			<ApplicationDomain>
+				<ProxyString>mechanical design</ProxyString>
+			</ApplicationDomain>
+			<LifeCycleStage>
+				<ProxyString>design</ProxyString>
+			</LifeCycleStage>
+		</ViewContext>
+		<File xsi:type="n0:DigitalFile" uid="id31">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="magnet.stp">
+				<Identifier id="magnet.stp" idContextRef="org--0xbc66cf8" uid="id57" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id58">
+					<Id id="magnet.stp">
+						<Identifier id="magnet.stp" idContextRef="org--0xbc66cf8" uid="id59" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id32">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="Encoder-Housing-z.stp">
+				<Identifier id="Encoder-Housing-z.stp" idContextRef="org--0xbc66cf8" uid="id60" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id61">
+					<Id id="Encoder-Housing-z.stp">
+						<Identifier id="Encoder-Housing-z.stp" idContextRef="org--0xbc66cf8" uid="id62" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id33">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="AS5600_magnetic_encoder.stp">
+				<Identifier id="AS5600_magnetic_encoder.stp" idContextRef="org--0xbc66cf8" uid="id63" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id64">
+					<Id id="AS5600_magnetic_encoder.stp">
+						<Identifier id="AS5600_magnetic_encoder.stp" idContextRef="org--0xbc66cf8" uid="id65" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id34">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="magnet.stp">
+				<Identifier id="magnet.stp" idContextRef="org--0xbc66cf8" uid="id66" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id67">
+					<Id id="magnet.stp">
+						<Identifier id="magnet.stp" idContextRef="org--0xbc66cf8" uid="id68" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id35">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="tabs.stp">
+				<Identifier id="tabs.stp" idContextRef="org--0xbc66cf8" uid="id69" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id70">
+					<Id id="tabs.stp">
+						<Identifier id="tabs.stp" idContextRef="org--0xbc66cf8" uid="id71" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id36">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="X-Carriage.stp">
+				<Identifier id="X-Carriage.stp" idContextRef="org--0xbc66cf8" uid="id72" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id73">
+					<Id id="X-Carriage.stp">
+						<Identifier id="X-Carriage.stp" idContextRef="org--0xbc66cf8" uid="id74" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id37">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="Encoder-Housing-x.stp">
+				<Identifier id="Encoder-Housing-x.stp" idContextRef="org--0xbc66cf8" uid="id75" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id76">
+					<Id id="Encoder-Housing-x.stp">
+						<Identifier id="Encoder-Housing-x.stp" idContextRef="org--0xbc66cf8" uid="id77" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id38">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="AS5600_magnetic_encoder.stp">
+				<Identifier id="AS5600_magnetic_encoder.stp" idContextRef="org--0xbc66cf8" uid="id78" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id79">
+					<Id id="AS5600_magnetic_encoder.stp">
+						<Identifier id="AS5600_magnetic_encoder.stp" idContextRef="org--0xbc66cf8" uid="id80" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id39">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="Z-StepperMount.stp">
+				<Identifier id="Z-StepperMount.stp" idContextRef="org--0xbc66cf8" uid="id81" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id82">
+					<Id id="Z-StepperMount.stp">
+						<Identifier id="Z-StepperMount.stp" idContextRef="org--0xbc66cf8" uid="id83" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id40">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="mgn12c.stp">
+				<Identifier id="mgn12c.stp" idContextRef="org--0xbc66cf8" uid="id84" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id85">
+					<Id id="mgn12c.stp">
+						<Identifier id="mgn12c.stp" idContextRef="org--0xbc66cf8" uid="id86" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id41">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_1.stp">
+				<Identifier id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_1.stp" idContextRef="org--0xbc66cf8" uid="id87" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id88">
+					<Id id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_1.stp">
+						<Identifier id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_1.stp" idContextRef="org--0xbc66cf8" uid="id89" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id42">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_2.stp">
+				<Identifier id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_2.stp" idContextRef="org--0xbc66cf8" uid="id90" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id91">
+					<Id id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_2.stp">
+						<Identifier id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_2.stp" idContextRef="org--0xbc66cf8" uid="id92" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id43">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="X-StepperMount.stp">
+				<Identifier id="X-StepperMount.stp" idContextRef="org--0xbc66cf8" uid="id93" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id94">
+					<Id id="X-StepperMount.stp">
+						<Identifier id="X-StepperMount.stp" idContextRef="org--0xbc66cf8" uid="id95" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id44">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="6627T91_Stepper Motor.stp">
+				<Identifier id="6627T91_Stepper Motor.stp" idContextRef="org--0xbc66cf8" uid="id96" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id97">
+					<Id id="6627T91_Stepper Motor.stp">
+						<Identifier id="6627T91_Stepper Motor.stp" idContextRef="org--0xbc66cf8" uid="id98" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id45">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="20x20_aluminium_vslot_extrusion.stp">
+				<Identifier id="20x20_aluminium_vslot_extrusion.stp" idContextRef="org--0xbc66cf8" uid="id99" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id100">
+					<Id id="20x20_aluminium_vslot_extrusion.stp">
+						<Identifier id="20x20_aluminium_vslot_extrusion.stp" idContextRef="org--0xbc66cf8" uid="id101" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id46">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="Angle Bracket 2020 Aluminium Profile Joiner.stp">
+				<Identifier id="Angle Bracket 2020 Aluminium Profile Joiner.stp" idContextRef="org--0xbc66cf8" uid="id102" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id103">
+					<Id id="Angle Bracket 2020 Aluminium Profile Joiner.stp">
+						<Identifier id="Angle Bracket 2020 Aluminium Profile Joiner.stp" idContextRef="org--0xbc66cf8" uid="id104" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id47">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="2764K135_Servomotor Precision Flexible Shaft Coupling.stp">
+				<Identifier id="2764K135_Servomotor Precision Flexible Shaft Coupling.stp" idContextRef="org--0xbc66cf8" uid="id105" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id106">
+					<Id id="2764K135_Servomotor Precision Flexible Shaft Coupling.stp">
+						<Identifier id="2764K135_Servomotor Precision Flexible Shaft Coupling.stp" idContextRef="org--0xbc66cf8" uid="id107" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id48">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="T8 Screw nut.stp">
+				<Identifier id="T8 Screw nut.stp" idContextRef="org--0xbc66cf8" uid="id108" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id109">
+					<Id id="T8 Screw nut.stp">
+						<Identifier id="T8 Screw nut.stp" idContextRef="org--0xbc66cf8" uid="id110" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id49">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="6627T92_Stepper Motor.stp">
+				<Identifier id="6627T92_Stepper Motor.stp" idContextRef="org--0xbc66cf8" uid="id111" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id112">
+					<Id id="6627T92_Stepper Motor.stp">
+						<Identifier id="6627T92_Stepper Motor.stp" idContextRef="org--0xbc66cf8" uid="id113" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id50">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="97783A180_Fast-Travel Ultra-Precision Lead Screw.stp">
+				<Identifier id="97783A180_Fast-Travel Ultra-Precision Lead Screw.stp" idContextRef="org--0xbc66cf8" uid="id114" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id115">
+					<Id id="97783A180_Fast-Travel Ultra-Precision Lead Screw.stp">
+						<Identifier id="97783A180_Fast-Travel Ultra-Precision Lead Screw.stp" idContextRef="org--0xbc66cf8" uid="id116" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id51">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="ZGantry.stp">
+				<Identifier id="ZGantry.stp" idContextRef="org--0xbc66cf8" uid="id117" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id118">
+					<Id id="ZGantry.stp">
+						<Identifier id="ZGantry.stp" idContextRef="org--0xbc66cf8" uid="id119" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id52">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="6709K12_Ball Bearing Carriage.stp">
+				<Identifier id="6709K12_Ball Bearing Carriage.stp" idContextRef="org--0xbc66cf8" uid="id120" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id121">
+					<Id id="6709K12_Ball Bearing Carriage.stp">
+						<Identifier id="6709K12_Ball Bearing Carriage.stp" idContextRef="org--0xbc66cf8" uid="id122" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id53">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="Z-Rod-Bearing.stp">
+				<Identifier id="Z-Rod-Bearing.stp" idContextRef="org--0xbc66cf8" uid="id123" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id124">
+					<Id id="Z-Rod-Bearing.stp">
+						<Identifier id="Z-Rod-Bearing.stp" idContextRef="org--0xbc66cf8" uid="id125" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id54">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="ZaxisTopMount.stp">
+				<Identifier id="ZaxisTopMount.stp" idContextRef="org--0xbc66cf8" uid="id126" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id127">
+					<Id id="ZaxisTopMount.stp">
+						<Identifier id="ZaxisTopMount.stp" idContextRef="org--0xbc66cf8" uid="id128" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id55">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="6709K302_15 mm Wide x 280 mm Long Guide Rail for Ball Bearing Carriage.stp">
+				<Identifier id="6709K302_15 mm Wide x 280 mm Long Guide Rail for Ball Bearing Carriage.stp" idContextRef="org--0xbc66cf8" uid="id129" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id130">
+					<Id id="6709K302_15 mm Wide x 280 mm Long Guide Rail for Ball Bearing Carriage.stp">
+						<Identifier id="6709K302_15 mm Wide x 280 mm Long Guide Rail for Ball Bearing Carriage.stp" idContextRef="org--0xbc66cf8" uid="id131" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<File xsi:type="n0:DigitalFile" uid="id56">
+			<FileFormat uidRef="ffp--XML" />
+			<FileType>
+				<Class uidRef="dtp--JT" />
+			</FileType>
+			<Id id="4040 T-Slot extrusion with holes in corner LE-8-4040W.stp">
+				<Identifier id="4040 T-Slot extrusion with holes in corner LE-8-4040W.stp" idContextRef="org--0xbc66cf8" uid="id132" />
+			</Id>
+			<Locations>
+				<ExternalItem uid="id133">
+					<Id id="4040 T-Slot extrusion with holes in corner LE-8-4040W.stp">
+						<Identifier id="4040 T-Slot extrusion with holes in corner LE-8-4040W.stp" idContextRef="org--0xbc66cf8" uid="id134" />
+					</Id>
+					<Source>
+						<IdentifierString>.\</IdentifierString>
+					</Source>
+				</ExternalItem>
+			</Locations>
+		</File>
+		<Part uid="id135">
+			<Id id="FullAsm">
+				<Identifier id="FullAsm" idContextRef="org--0xbc66cf8" uid="id136" />
+			</Id>
+			<Name>
+				<CharacterString>FullAsm</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>assembly</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id137">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id138" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id139">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id315">
+								<Related uidRef="id0" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id346">
+										<RotationMatrix>1 0 0 0 1 0 0 0 1</RotationMatrix>
+										<TranslationVector>61 5.6843419e-14 -148</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id318">
+								<Related uidRef="id3" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id349">
+										<RotationMatrix>1 0 0 0 1 0 0 0 1</RotationMatrix>
+										<TranslationVector>61 7.1054274e-14 -154</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id319">
+								<Related uidRef="id4" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id350">
+										<RotationMatrix>1.4849233e-15 1 1.4988011e-15 1.3877788e-17 1.4988011e-15 -1 -1 1.4849233e-15 -1.3877788e-17</RotationMatrix>
+										<TranslationVector>24.481 -53.2 26.619</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id320">
+								<Related uidRef="id5" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id351">
+										<RotationMatrix>1 -1.2920816e-32 -8.7371188e-15 1.2920816e-32 1 -1.0781113e-29 8.7371188e-15 1.0781113e-29 1</RotationMatrix>
+										<TranslationVector>85.000004 111.72649 42.964577</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id321">
+								<Related uidRef="id6" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id352">
+										<RotationMatrix>1 -1.2920816e-32 -8.7371188e-15 1.2920816e-32 1 -1.0781113e-29 8.7371188e-15 1.0781113e-29 1</RotationMatrix>
+										<TranslationVector>85.000004 81.726494 42.964577</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id322">
+								<Related uidRef="id7" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id353">
+										<RotationMatrix>1 1.2657854e-15 -8.7371188e-15 -1.2657854e-15 1 2.7820395e-31 8.7371188e-15 1.0781113e-29 1</RotationMatrix>
+										<TranslationVector>108 96.726494 26.464577</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id325">
+								<Related uidRef="id10" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id356">
+										<RotationMatrix>1.56819e-15 1 -1.5543122e-15 1.3877788e-17 1.5543122e-15 1 1 -1.56819e-15 -1.3877788e-17</RotationMatrix>
+										<TranslationVector>16.981 -53.15 26.669</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id326">
+								<Related uidRef="id11" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id357">
+										<RotationMatrix>1 0 0 0 1 0 0 0 1</RotationMatrix>
+										<TranslationVector>0 0 0</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id327">
+								<Related uidRef="id12" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id358">
+										<RotationMatrix>-8.8150484e-15 1.5404344e-15 -1 1 1.2657854e-15 -8.8150484e-15 1.2657854e-15 -1 -1.5404344e-15</RotationMatrix>
+										<TranslationVector>100.5 72.967591 26.464577</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id330">
+								<Related uidRef="id15" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id361">
+										<RotationMatrix>1.5543122e-15 1.5404344e-15 -1 1 -2.3939309e-30 1.5543122e-15 3.8518599e-34 -1 -1.5404344e-15</RotationMatrix>
+										<TranslationVector>100.5 120 26.477822</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id331">
+								<Related uidRef="id16" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id362">
+										<RotationMatrix>1 0 0 0 1 0 0 0 1</RotationMatrix>
+										<TranslationVector>0 -0.4 0</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id332">
+								<Related uidRef="id17" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id363">
+										<RotationMatrix>1.3877788e-17 1 -1.5265567e-15 -1.4571677e-15 1.5265567e-15 1 1 -1.3877788e-17 1.4571677e-15</RotationMatrix>
+										<TranslationVector>58 -53.2 26.619</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id333">
+								<Related uidRef="id18" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id364">
+										<RotationMatrix>1 0 0 0 1.5404344e-15 -1 0 1 1.5404344e-15</RotationMatrix>
+										<TranslationVector>-1931.9312 -30 1406.4606</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id334">
+								<Related uidRef="id19" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id365">
+										<RotationMatrix>-1.1589337e-15 1 3.6082248e-16 4.7123087e-16 -3.6082248e-16 1 1 1.1589337e-15 -4.7123087e-16</RotationMatrix>
+										<TranslationVector>74 13 16.460157</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id335">
+								<Related uidRef="id20" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id366">
+										<RotationMatrix>-1.1589337e-15 1 -1.3877788e-17 -1.5265567e-15 1.3877788e-17 1 1 1.1589337e-15 1.5265567e-15</RotationMatrix>
+										<TranslationVector>74 -30 16.460157</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id336">
+								<Related uidRef="id21" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id367">
+										<RotationMatrix>1 0 0 0 -1 0 0 0 -1</RotationMatrix>
+										<TranslationVector>61 6.3948846e-14 -70.578</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id337">
+								<Related uidRef="id22" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id368">
+										<RotationMatrix>1.3361834e-15 2.0703027e-29 1 -7.0287958e-15 1 -1.1311266e-29 -1 -7.0287958e-15 1.3361834e-15</RotationMatrix>
+										<TranslationVector>61 6.3948846e-14 8.960157</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id338">
+								<Related uidRef="id23" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id369">
+										<RotationMatrix>1.5404344e-15 -1 0 1 1.5404344e-15 -0 0 0 1</RotationMatrix>
+										<TranslationVector>61 6.3948846e-14 -107.266</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id339">
+								<Related uidRef="id24" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id370">
+										<RotationMatrix>1 0 0 0 1 0 0 0 1</RotationMatrix>
+										<TranslationVector>61 5.6843419e-14 75.618</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id340">
+								<Related uidRef="id25" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id371">
+										<RotationMatrix>1.1589337e-15 -1 -1.3877788e-17 -1 -1.1589337e-15 4.7123087e-16 -4.7123087e-16 1.3877788e-17 -1</RotationMatrix>
+										<TranslationVector>48 4.2632564e-14 35.460157</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id341">
+								<Related uidRef="id26" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id372">
+										<RotationMatrix>9.6040054e-16 -1 0 1 9.6040054e-16 -2.0425104e-16 2.0425104e-16 1.9616281e-31 1</RotationMatrix>
+										<TranslationVector>34 3.5527137e-14 40.460157</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id342">
+								<Related uidRef="id27" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id373">
+										<RotationMatrix>0 1 0 -1 0 -3.1970437e-32 -3.1970437e-32 0 1</RotationMatrix>
+										<TranslationVector>60.95 -6.9423634e-15 156</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id343">
+								<Related uidRef="id28" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id374">
+										<RotationMatrix>-1 1.2490009e-16 -3.1970437e-32 1.2490009e-16 1 3.9931105e-48 3.1970437e-32 0 -1</RotationMatrix>
+										<TranslationVector>2.4587971e-14 2.3217539e-14 156</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id344">
+								<Related uidRef="id29" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id375">
+										<RotationMatrix>1.0018673e-15 -1 -1.173736e-16 1 1.0018673e-15 -1.3616736e-16 1.3616736e-16 -1.173736e-16 1</RotationMatrix>
+										<TranslationVector>20 1.4210855e-14 3</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id345">
+								<Related uidRef="id30" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id376">
+										<RotationMatrix>1 0 0 0 1 0 0 0 1</RotationMatrix>
+										<TranslationVector>0 0 -150</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id141">
+			<Id id="magnet">
+				<Identifier id="magnet" idContextRef="org--0xbc66cf8" uid="id142" />
+			</Id>
+			<Name>
+				<CharacterString>magnet</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id143">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id144" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id145">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id0">
+								<Id id="magnet" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id146">
+								<AssignedDocument uidRef="id31" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id147">
+			<Id id="z-encoder-asm">
+				<Identifier id="z-encoder-asm" idContextRef="org--0xbc66cf8" uid="id148" />
+			</Id>
+			<Name>
+				<CharacterString>z-encoder-asm</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>assembly</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id149">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id150" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id151">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id3">
+								<Id id="z-encoder-asm" />
+							</Occurrence>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id316">
+								<Related uidRef="id1" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id347">
+										<RotationMatrix>1 0 0 0 1 0 0 0 1</RotationMatrix>
+										<TranslationVector>-7.1054274e-15 1.0658141e-14 -4</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id317">
+								<Related uidRef="id2" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id348">
+										<RotationMatrix>1 0 0 0 1 0 0 0 1</RotationMatrix>
+										<TranslationVector>-0.05 0.025 3.4</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id153">
+			<Id id="Encoder-Housing-z">
+				<Identifier id="Encoder-Housing-z" idContextRef="org--0xbc66cf8" uid="id154" />
+			</Id>
+			<Name>
+				<CharacterString>Encoder-Housing-z</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id155">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id156" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id157">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id1">
+								<Id id="Encoder-Housing-z" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id158">
+								<AssignedDocument uidRef="id32" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id159">
+			<Id id="AS5600_magnetic_encoder">
+				<Identifier id="AS5600_magnetic_encoder" idContextRef="org--0xbc66cf8" uid="id160" />
+			</Id>
+			<Name>
+				<CharacterString>AS5600_magnetic_encoder</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id161">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id162" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id163">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id2">
+								<Id id="AS5600_magnetic_encoder" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id164">
+								<AssignedDocument uidRef="id33" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id165">
+			<Id id="magnet">
+				<Identifier id="magnet" idContextRef="org--0xbc66cf8" uid="id166" />
+			</Id>
+			<Name>
+				<CharacterString>magnet</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id167">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id168" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id169">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id4">
+								<Id id="magnet" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id170">
+								<AssignedDocument uidRef="id34" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id171">
+			<Id id="tabs">
+				<Identifier id="tabs" idContextRef="org--0xbc66cf8" uid="id172" />
+			</Id>
+			<Name>
+				<CharacterString>tabs</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id173">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id174" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id175">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id5">
+								<Id id="tabs" />
+							</Occurrence>
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id6">
+								<Id id="tabs" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id176">
+								<AssignedDocument uidRef="id35" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id177">
+			<Id id="X-Carriage">
+				<Identifier id="X-Carriage" idContextRef="org--0xbc66cf8" uid="id178" />
+			</Id>
+			<Name>
+				<CharacterString>X-Carriage</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id179">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id180" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id181">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id7">
+								<Id id="X-Carriage" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id182">
+								<AssignedDocument uidRef="id36" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id183">
+			<Id id="Encoder-asm">
+				<Identifier id="Encoder-asm" idContextRef="org--0xbc66cf8" uid="id184" />
+			</Id>
+			<Name>
+				<CharacterString>Encoder-asm</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>assembly</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id185">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id186" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id187">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id10">
+								<Id id="Encoder-asm" />
+							</Occurrence>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id323">
+								<Related uidRef="id8" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id354">
+										<RotationMatrix>1 1.9721523e-30 -4.1633363e-17 -1.9721523e-30 1 -1.6177812e-31 4.1633363e-17 1.6177812e-31 1</RotationMatrix>
+										<TranslationVector>0 3.5527137e-15 -4</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id324">
+								<Related uidRef="id9" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id355">
+										<RotationMatrix>-1 -1.9721523e-30 4.1633363e-17 1.9721523e-30 -1 1.6177812e-31 4.1633363e-17 1.6177812e-31 1</RotationMatrix>
+										<TranslationVector>-1.4210855e-14 1.4210855e-14 3.1</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id189">
+			<Id id="Encoder-Housing-x">
+				<Identifier id="Encoder-Housing-x" idContextRef="org--0xbc66cf8" uid="id190" />
+			</Id>
+			<Name>
+				<CharacterString>Encoder-Housing-x</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id191">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id192" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id193">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id8">
+								<Id id="Encoder-Housing-x" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id194">
+								<AssignedDocument uidRef="id37" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id195">
+			<Id id="AS5600_magnetic_encoder">
+				<Identifier id="AS5600_magnetic_encoder" idContextRef="org--0xbc66cf8" uid="id196" />
+			</Id>
+			<Name>
+				<CharacterString>AS5600_magnetic_encoder</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id197">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id198" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id199">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id9">
+								<Id id="AS5600_magnetic_encoder" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id200">
+								<AssignedDocument uidRef="id38" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id201">
+			<Id id="Z-StepperMount">
+				<Identifier id="Z-StepperMount" idContextRef="org--0xbc66cf8" uid="id202" />
+			</Id>
+			<Name>
+				<CharacterString>Z-StepperMount</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id203">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id204" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id205">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id11">
+								<Id id="Z-StepperMount" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id206">
+								<AssignedDocument uidRef="id39" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id207">
+			<Id id="mgn12c">
+				<Identifier id="mgn12c" idContextRef="org--0xbc66cf8" uid="id208" />
+			</Id>
+			<Name>
+				<CharacterString>mgn12c</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id209">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id210" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id211">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id12">
+								<Id id="mgn12c" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id212">
+								<AssignedDocument uidRef="id40" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id213">
+			<Id id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm">
+				<Identifier id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm" idContextRef="org--0xbc66cf8" uid="id214" />
+			</Id>
+			<Name>
+				<CharacterString>MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>assembly</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id215">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id216" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id217">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id15">
+								<Id id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm" />
+							</Occurrence>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id328">
+								<Related uidRef="id13" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id359">
+										<RotationMatrix>1 -1.9721523e-31 0 1.9721523e-31 1 -3.5032462e-46 6.9089348e-77 3.5032462e-46 1</RotationMatrix>
+										<TranslationVector>3.5527137e-15 -1.4210855e-14 -1.4210855e-14</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+							<ViewOccurrenceRelationship xsi:type="n0:NextAssemblyOccurrenceUsage" uid="id329">
+								<Related uidRef="id14" />
+								<RelationType>
+									<ClassString>next assembly occurrence</ClassString>
+								</RelationType>
+								<Placement>
+									<CartesianTransformation uid="id360">
+										<RotationMatrix>1 -1.9721523e-31 0 1.9721523e-31 1 -3.5032462e-46 6.9089348e-77 3.5032462e-46 1</RotationMatrix>
+										<TranslationVector>3.5527137e-15 -1.4210855e-14 -1.4210855e-14</TranslationVector>
+									</CartesianTransformation>
+								</Placement>
+							</ViewOccurrenceRelationship>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id219">
+			<Id id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_1">
+				<Identifier id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_1" idContextRef="org--0xbc66cf8" uid="id220" />
+			</Id>
+			<Name>
+				<CharacterString>MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_1</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id221">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id222" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id223">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id13">
+								<Id id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_1" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id224">
+								<AssignedDocument uidRef="id41" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id225">
+			<Id id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_2">
+				<Identifier id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_2" idContextRef="org--0xbc66cf8" uid="id226" />
+			</Id>
+			<Name>
+				<CharacterString>MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_2</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id227">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id228" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id229">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id14">
+								<Id id="MGN12 LINEAR GUIDE RAIL, CONFIGURABLE, 300 mm_2" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id230">
+								<AssignedDocument uidRef="id42" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id231">
+			<Id id="X-StepperMount">
+				<Identifier id="X-StepperMount" idContextRef="org--0xbc66cf8" uid="id232" />
+			</Id>
+			<Name>
+				<CharacterString>X-StepperMount</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id233">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id234" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id235">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id16">
+								<Id id="X-StepperMount" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id236">
+								<AssignedDocument uidRef="id43" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id237">
+			<Id id="6627T91_Stepper Motor">
+				<Identifier id="6627T91_Stepper Motor" idContextRef="org--0xbc66cf8" uid="id238" />
+			</Id>
+			<Name>
+				<CharacterString>6627T91_Stepper Motor</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id239">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id240" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id241">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id17">
+								<Id id="6627T91_Stepper Motor" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id242">
+								<AssignedDocument uidRef="id44" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id243">
+			<Id id="20x20_aluminium_vslot_extrusion">
+				<Identifier id="20x20_aluminium_vslot_extrusion" idContextRef="org--0xbc66cf8" uid="id244" />
+			</Id>
+			<Name>
+				<CharacterString>20x20_aluminium_vslot_extrusion</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id245">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id246" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id247">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id18">
+								<Id id="20x20_aluminium_vslot_extrusion" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id248">
+								<AssignedDocument uidRef="id45" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id249">
+			<Id id="Angle Bracket 2020 Aluminium Profile Joiner">
+				<Identifier id="Angle Bracket 2020 Aluminium Profile Joiner" idContextRef="org--0xbc66cf8" uid="id250" />
+			</Id>
+			<Name>
+				<CharacterString>Angle Bracket 2020 Aluminium Profile Joiner</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id251">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id252" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id253">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id19">
+								<Id id="Angle Bracket 2020 Aluminium Profile Joiner" />
+							</Occurrence>
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id20">
+								<Id id="Angle Bracket 2020 Aluminium Profile Joiner" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id254">
+								<AssignedDocument uidRef="id46" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id255">
+			<Id id="2764K135_Servomotor Precision Flexible Shaft Coupling">
+				<Identifier id="2764K135_Servomotor Precision Flexible Shaft Coupling" idContextRef="org--0xbc66cf8" uid="id256" />
+			</Id>
+			<Name>
+				<CharacterString>2764K135_Servomotor Precision Flexible Shaft Coupling</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id257">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id258" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id259">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id21">
+								<Id id="2764K135_Servomotor Precision Flexible Shaft Coupling" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id260">
+								<AssignedDocument uidRef="id47" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id261">
+			<Id id="T8 Screw nut">
+				<Identifier id="T8 Screw nut" idContextRef="org--0xbc66cf8" uid="id262" />
+			</Id>
+			<Name>
+				<CharacterString>T8 Screw nut</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id263">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id264" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id265">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id22">
+								<Id id="T8 Screw nut" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id266">
+								<AssignedDocument uidRef="id48" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id267">
+			<Id id="6627T92_Stepper Motor">
+				<Identifier id="6627T92_Stepper Motor" idContextRef="org--0xbc66cf8" uid="id268" />
+			</Id>
+			<Name>
+				<CharacterString>6627T92_Stepper Motor</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id269">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id270" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id271">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id23">
+								<Id id="6627T92_Stepper Motor" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id272">
+								<AssignedDocument uidRef="id49" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id273">
+			<Id id="97783A180_Fast-Travel Ultra-Precision Lead Screw">
+				<Identifier id="97783A180_Fast-Travel Ultra-Precision Lead Screw" idContextRef="org--0xbc66cf8" uid="id274" />
+			</Id>
+			<Name>
+				<CharacterString>97783A180_Fast-Travel Ultra-Precision Lead Screw</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id275">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id276" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id277">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id24">
+								<Id id="97783A180_Fast-Travel Ultra-Precision Lead Screw" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id278">
+								<AssignedDocument uidRef="id50" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id279">
+			<Id id="ZGantry">
+				<Identifier id="ZGantry" idContextRef="org--0xbc66cf8" uid="id280" />
+			</Id>
+			<Name>
+				<CharacterString>ZGantry</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id281">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id282" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id283">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id25">
+								<Id id="ZGantry" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id284">
+								<AssignedDocument uidRef="id51" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id285">
+			<Id id="6709K12_Ball Bearing Carriage">
+				<Identifier id="6709K12_Ball Bearing Carriage" idContextRef="org--0xbc66cf8" uid="id286" />
+			</Id>
+			<Name>
+				<CharacterString>6709K12_Ball Bearing Carriage</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id287">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id288" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id289">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id26">
+								<Id id="6709K12_Ball Bearing Carriage" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id290">
+								<AssignedDocument uidRef="id52" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id291">
+			<Id id="Z-Rod-Bearing">
+				<Identifier id="Z-Rod-Bearing" idContextRef="org--0xbc66cf8" uid="id292" />
+			</Id>
+			<Name>
+				<CharacterString>Z-Rod-Bearing</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id293">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id294" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id295">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id27">
+								<Id id="Z-Rod-Bearing" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id296">
+								<AssignedDocument uidRef="id53" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id297">
+			<Id id="ZaxisTopMount">
+				<Identifier id="ZaxisTopMount" idContextRef="org--0xbc66cf8" uid="id298" />
+			</Id>
+			<Name>
+				<CharacterString>ZaxisTopMount</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id299">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id300" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id301">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id28">
+								<Id id="ZaxisTopMount" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id302">
+								<AssignedDocument uidRef="id54" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id303">
+			<Id id="6709K302_15 mm Wide x 280 mm Long Guide Rail for Ball Bearing Carriage">
+				<Identifier id="6709K302_15 mm Wide x 280 mm Long Guide Rail for Ball Bearing Carriage" idContextRef="org--0xbc66cf8" uid="id304" />
+			</Id>
+			<Name>
+				<CharacterString>6709K302_15 mm Wide x 280 mm Long Guide Rail for Ball Bearing Carriage</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id305">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id306" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id307">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id29">
+								<Id id="6709K302_15 mm Wide x 280 mm Long Guide Rail for Ball Bearing Carriage" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id308">
+								<AssignedDocument uidRef="id55" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Part uid="id309">
+			<Id id="4040 T-Slot extrusion with holes in corner LE-8-4040W">
+				<Identifier id="4040 T-Slot extrusion with holes in corner LE-8-4040W" idContextRef="org--0xbc66cf8" uid="id310" />
+			</Id>
+			<Name>
+				<CharacterString>4040 T-Slot extrusion with holes in corner LE-8-4040W</CharacterString>
+			</Name>
+			<PartTypes>
+				<ClassString>piece part</ClassString>
+			</PartTypes>
+			<Versions>
+				<PartVersion uid="id311">
+					<Id id="">
+						<Identifier id="" idContextRef="org--0xbc66cf8" uid="id312" />
+					</Id>
+					<Views>
+						<PartView xsi:type="n0:AssemblyDefinition" uid="id313">
+							<InitialContext uidRef="ac--mechanicaldesign--design" />
+							<Occurrence xsi:type="n0:SingleOccurrence" uid="id30">
+								<Id id="4040 T-Slot extrusion with holes in corner LE-8-4040W" />
+							</Occurrence>
+							<DocumentAssignment xsi:type="n0:DocumentAssignment" uid="id314">
+								<AssignedDocument uidRef="id56" />
+								<Role>
+									<ClassString>mandatory</ClassString>
+								</Role>
+							</DocumentAssignment>
+						</PartView>
+					</Views>
+				</PartVersion>
+			</Versions>
+		</Part>
+		<Unit uid="ecs--unit">
+			<Kind>
+				<ClassString>SI system</ClassString>
+			</Kind>
+			<Name>
+				<ClassString>metre</ClassString>
+			</Name>
+			<Prefix>
+				<ClassString>milli</ClassString>
+			</Prefix>
+		</Unit>
+	</DataContainer>
+</n0:Uos>

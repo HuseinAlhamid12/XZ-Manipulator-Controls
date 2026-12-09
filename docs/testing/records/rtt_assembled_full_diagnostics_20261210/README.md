@@ -161,15 +161,15 @@ Mid-stroke standstill recording (`5 s` energized `HOLD` at `CS_ACTUAL = 15`, the
 
 ---
 
-## Interactive 3D Rerun Replay & Reproduction
+## Interactive 3D CAD Rerun Replay & Reproduction
 
-Open the unified 6-phase interactive `.rrd` replay (`35.5 MiB`, **full 500 Hz** on all 10 kinematic, PLL velocity, StallGuard4, and following-error channels, lossless 25 Hz on slow-polled SPI/I2C channels, and `5,194` synchronized 12 Hz 3D digital-twin animation frames featuring the calibrated X-Z cantilever frame, soft-limit wireframe, live moving X/Z carriages, rotating R-axis pointer, trajectory trail, and thermally color-mapped TMC2240 heatsinks):
+Open the unified 6-phase interactive `.rrd` replay (`38.3 MiB`, **full 500 Hz** on all 10 kinematic, PLL velocity, StallGuard4, and following-error channels, lossless 25 Hz on slow-polled SPI/I2C channels, and **`8,723` synchronized 20 Hz 3D Siemens NX CAD digital-twin animation frames** built from `Hardware/CAD/FullAsm.stpx` with spinning T8×8 leadscrew, gliding Z boom, sliding X saddle, counter-rotating meshing 20T gold spur gears + yawing hexagonal gripper, soft-limit wireframe, live amber nozzle trail, and thermally color-mapped TMC2240 heatsinks):
 
 ```powershell
 rerun docs/testing/records/rtt_assembled_full_diagnostics_20261210/rtt_assembled_full_diagnostics_20261210.rrd
 ```
 
-Re-run the automated assembled diagnostics suite on hardware or regenerate all 7 figures and `.rrd` offline from the archived CSVs:
+Re-run the automated assembled diagnostics suite on hardware or regenerate the CAD GLB sub-assemblies, all 7 figures, and `.rrd` offline from the archived STEP files and CSVs:
 
 ```powershell
 # Run full 6-phase assembled hardware capture over COM11 + J-Link RTT Ch 1 (~8 min)
@@ -178,6 +178,9 @@ uv run MotorControls/MotionFirmware/tools/run_rtt_assembled_diagnostics.py
 # Regenerate all 7 light-theme publication PNGs from CSVs + summary.json
 uv run MotorControls/MotionFirmware/tools/generate_rtt_assembled_figures.py
 
-# Rebuild the interactive 3D Rerun .rrd replay from CSVs + summary.json
+# Convert Siemens NX AP242 STEP assembly (Hardware/CAD/FullAsm.stpx) -> 6 kinematic GLBs
+uv run MotorControls/MotionFirmware/tools/build_cad_glbs.py
+
+# Rebuild the interactive 3D CAD Rerun .rrd replay from CSVs + summary.json + CAD GLBs
 uv run MotorControls/MotionFirmware/tools/rtt_assembled_to_rerun.py
 ```
