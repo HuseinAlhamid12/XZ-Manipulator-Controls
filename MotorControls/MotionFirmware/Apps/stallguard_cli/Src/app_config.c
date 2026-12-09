@@ -57,7 +57,13 @@ const axis_cfg_t g_app_axis_cfg[APP_AXIS_COUNT] = {
             .enc_counts_per_step = ENC_PER_USTEP,
             .enc_follow_err_steps =
                 2.0f * (float)USTEPS, /* 2 fullsteps (a lost step is 4) */
+            .enc_lag_ms = 5.06f,      /* Phase 2 measured Z group delay */
+            .enc_lag_tol_ms = 0.5f,
             .enc_stall_assist = true,
+            .enc_trim_enable = true,
+            .enc_trim_settle_ms = 20U,
+            .enc_trim_deadband_steps = 2U,
+            .enc_trim_max_attempts = 2U,
             .tmc =
                 {
                     .rref_ohm = 12000U,
@@ -118,7 +124,13 @@ const axis_cfg_t g_app_axis_cfg[APP_AXIS_COUNT] = {
             .enc_enable = true,
             .enc_counts_per_step = ENC_PER_USTEP,
             .enc_follow_err_steps = 2.0f * (float)USTEPS,
+            .enc_lag_ms = 4.82f,      /* Phase 2 measured X group delay */
+            .enc_lag_tol_ms = 0.5f,
             .enc_stall_assist = true,
+            .enc_trim_enable = true,
+            .enc_trim_settle_ms = 20U,
+            .enc_trim_deadband_steps = 2U,
+            .enc_trim_max_attempts = 2U,
             .tmc =
                 {
                     .rref_ohm = 12000U,

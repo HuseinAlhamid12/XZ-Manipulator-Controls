@@ -10,9 +10,9 @@
 #include <string.h>
 
 #define SIM_AXES     AXIS_CTRL_MAX_AXES
+#define SIM_LAG_MAX  32U
 #define SIM_LOG_MAX  8192U
 #define SIM_LOG_LEN  200U
-
 typedef struct {
     sim_axis_cfg_t    cfg;
     bool              configured;
@@ -20,7 +20,8 @@ typedef struct {
     double            t_next;
     bool              enabled;
     int32_t           rotor;
-    int32_t           rotor_prev;    /* rotor 1 ms ago (models AS5600 filter lag) */
+    int32_t           rotor_hist[SIM_LAG_MAX]; /* 1 ms ring for AS5600 lag */
+    uint8_t           rotor_hist_head;
     int32_t           slip;          /* commanded - rotor */
     bool              ever_blocked;
     uint32_t          last_block_ms;
@@ -66,7 +67,10 @@ void sim_setup(uint8_t ax, const sim_axis_cfg_t *cfg)
     s->configured = true;
     step_core_init(&s->core, 1000.0f, 1000.0f, 100.0f);
     s->rotor = cfg->start;
-    s->rotor_prev = cfg->start;
+    for (uint8_t k = 0U; k < SIM_LAG_MAX; k++) {
+        s->rotor_hist[k] = cfg->start;
+    }
+    s->rotor_hist_head = 0U;
     s->slip = s->core.pos - s->rotor;
     s->rmin = s->rmax = (float)s->rotor;
     s->tcool_steps_s = 1.0e9f;
@@ -109,7 +113,6 @@ static void advance_axis(sim_t *s)
 {
     const double t_end = (double)(g_now + 1U) / 1000.0;
 
-    s->rotor_prev = s->rotor;
     s->blocked_this_ms = false;
     while (s->core.running && (s->t_next <= t_end)) {
         bool more = false;
@@ -123,6 +126,8 @@ static void advance_axis(sim_t *s)
             s->t_next += 1.0 / (double)v;
         }
     }
+    s->rotor_hist[s->rotor_hist_head] = s->rotor;
+    s->rotor_hist_head = (uint8_t)((s->rotor_hist_head + 1U) % SIM_LAG_MAX);
     if (s->blocked_this_ms) {
         s->blocked_ms++;
     }
@@ -131,12 +136,20 @@ static void advance_axis(sim_t *s)
 static void sample_encoder(sim_t *s)
 {
     const sim_t *src = &g_sim[s->cfg.enc_source];
+    uint8_t lag = (s->cfg.enc_lag_ms > 0U) ? s->cfg.enc_lag_ms : 1U;
+    uint8_t idx;
+    int32_t delayed_rotor;
 
     if (!s->cfg.enc_present) {
         s->enc_has = false;
         return;
     }
-    s->enc.counts = s->cfg.enc_offset + (int32_t)lround((double)src->rotor_prev * (double)s->cfg.enc_ratio);
+    if (lag >= SIM_LAG_MAX) {
+        lag = SIM_LAG_MAX - 1U;
+    }
+    idx = (uint8_t)((src->rotor_hist_head + SIM_LAG_MAX - 1U - lag) % SIM_LAG_MAX);
+    delayed_rotor = src->rotor_hist[idx];
+    s->enc.counts = s->cfg.enc_offset + (int32_t)lround((double)delayed_rotor * (double)s->cfg.enc_ratio);
     s->enc.pos = s->core.pos;
     s->enc.seq++;
     s->enc_has = true;

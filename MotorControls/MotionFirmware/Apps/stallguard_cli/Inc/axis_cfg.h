@@ -64,10 +64,15 @@ typedef struct {
 
     /* AS5600 encoder -------------------------------------------------- */
     bool        enc_enable;
-    float       enc_counts_per_step;  /* nominal |counts per microstep| */
-    float       enc_follow_err_steps; /* step-loss (following error) limit */
-    bool        enc_stall_assist;     /* encoder "no motion" as backup stall detector */
-
+    float       enc_counts_per_step;     /* nominal |counts per microstep| */
+    float       enc_follow_err_steps;    /* step-loss (following error) limit */
+    float       enc_lag_ms;              /* measured AS5600 + I2C group delay (ms) */
+    float       enc_lag_tol_ms;          /* uncertainty of that group delay (ms) */
+    bool        enc_stall_assist;        /* encoder "no motion" as backup stall detector */
+    bool        enc_trim_enable;         /* closed-loop end-of-move micro-trim */
+    uint16_t    enc_trim_settle_ms;      /* dwell after stop before reading settled encoder */
+    uint16_t    enc_trim_deadband_steps; /* ignore residual error <= this (microsteps) */
+    uint8_t     enc_trim_max_attempts;   /* max trim iterations per move */
     tmc_axis_cfg_t tmc;
 } axis_cfg_t;
 

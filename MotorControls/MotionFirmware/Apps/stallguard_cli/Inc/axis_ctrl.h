@@ -50,8 +50,9 @@ typedef enum {
   AX_ST_HOME_SETTLE2,
   AX_ST_HOME_RETRACT2,
   AX_ST_READY, /* homed, holding position */
-  AX_ST_MOVE,  /* single point-to-point move */
-  AX_ST_JOG,   /* relative test move (unhomed or homed) */
+  AX_ST_MOVE,        /* single point-to-point move */
+  AX_ST_MOVE_SETTLE, /* post-move settle & optional encoder micro-trim */
+  AX_ST_JOG,         /* relative test move (unhomed or homed) */
   AX_ST_CYCLE_MOVE,
   AX_ST_CYCLE_DWELL,
   AX_ST_BOUNCE_SEEK,
@@ -106,7 +107,8 @@ typedef struct {
   int32_t enc_pos_steps; /* encoder-derived position (if enc_ok) */
   int32_t follow_err;    /* encoder - commanded, microsteps */
   int32_t follow_err_peak;
-
+  uint32_t trim_count;      /* total post-move encoder micro-trims issued */
+  int32_t last_trim_steps;  /* last post-move trim correction, microsteps */
   uint32_t cycles;        /* completed MIN->MAX->MIN cycles */
   uint32_t strokes;       /* bounce mode stall strokes */
   int32_t last_dev_steps; /* bounce mode end-stop deviation */

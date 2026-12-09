@@ -41,6 +41,7 @@ static sim_axis_cfg_t sim_cfg(uint8_t ax, float travel_mm, float start_mm) {
   c.enc_ratio = (ax == Z) ? -1.28f : 1.28f; /* both encoder orientations */
   c.enc_offset = (ax == Z) ? 1234 : -777;
   c.enc_source = ax;
+  c.enc_lag_ms = 5U; /* matches Phase 2 measured ~5 ms AS5600 group delay */
   return c;
 }
 
@@ -469,6 +470,54 @@ static void test_jog_unhomed_and_homed(void) {
   CHECK(st->pos_steps == st->soft_max);
 }
 
+static void test_delay_compensated_watchdog(void) {
+  sim_axis_cfg_t sc = sim_cfg(X, X_TRAVEL_MM, 120.0f);
+  const axis_status_t *st;
+
+  sc.enc_lag_ms = 5U;
+  sim_reset(20U);
+  setup_axis(X, &sc, NULL);
+  CHECK(home_axis(X, 60000U));
+  CHECK(axis_ctrl_cycle(X, AX_CYCLE_SOFT));
+  sim_run_ms(12000U); /* multiple fast reversals at 150 mm/s, 1500 mm/s^2 */
+  st = axis_ctrl_status(X);
+  CHECK(st->fault == AX_FAULT_NONE);
+  /* With 5 ms time-shifted compensation, peak dynamic error stays tiny. */
+  CHECK_MSG(abs(st->follow_err_peak) < 8, "peak follow err %d",
+            (int)st->follow_err_peak);
+
+  /* Now inject a 3-fullstep slip (48 usteps > ~38 allowed at 150 mm/s). */
+  sim_inject_slip(X, 48);
+  sim_run_ms(50U);
+  CHECK(axis_ctrl_status(X)->state == AX_ST_FAULT);
+  CHECK(axis_ctrl_status(X)->fault == AX_FAULT_STEP_LOSS);
+}
+
+static void test_end_of_move_trim(void) {
+  sim_axis_cfg_t sc = sim_cfg(X, X_TRAVEL_MM, 120.0f);
+  const axis_status_t *st;
+  const float target_mm = 100.0f;
+  const int32_t target_steps = (int32_t)(target_mm * spm(X));
+
+  sc.enc_lag_ms = 5U;
+  sim_reset(21U);
+  setup_axis(X, &sc, NULL);
+  CHECK(home_axis(X, 60000U));
+  CHECK(axis_ctrl_move_mm(X, target_mm));
+  /* Inject a small sub-fault detent/belt slip (10 usteps < 32 fault limit) */
+  sim_run_ms(200U);
+  sim_inject_slip(X, -10);
+  g_pred_ax = X;
+  CHECK(sim_run_until(pred_idle, 20000U));
+  st = axis_ctrl_status(X);
+  CHECK_MSG(st->state == AX_ST_READY, "state %s fault %s",
+            axis_ctrl_state_name(st->state), axis_ctrl_fault_name(st->fault));
+  CHECK(st->fault == AX_FAULT_NONE);
+  CHECK_MSG(st->trim_count >= 1U, "expected trim_count >= 1, got %u",
+            (unsigned)st->trim_count);
+  CHECK_NEAR((double)sim_rotor(X), (double)target_steps, 2.5);
+}
+
 int main(void) {
   sim_set_verbose(getenv("SIM_VERBOSE") != NULL);
   RUN_TEST(test_home_z_with_encoder);
@@ -488,5 +537,7 @@ int main(void) {
   RUN_TEST(test_bounce_stop_near_stop);
   RUN_TEST(test_home_single_end_without_encoder);
   RUN_TEST(test_jog_unhomed_and_homed);
+  RUN_TEST(test_delay_compensated_watchdog);
+  RUN_TEST(test_end_of_move_trim);
   return TEST_SUMMARY();
 }

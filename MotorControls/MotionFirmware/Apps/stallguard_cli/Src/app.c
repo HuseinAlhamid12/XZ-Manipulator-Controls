@@ -991,12 +991,13 @@ static void cmd_diag(int argc, char *argv[]) {
                    (double)axis_ctrl_steps_to_mm(ax, st->soft_max));
     console_printf(
         "    StallGuard4: SG4 %u, baseline %.0f, SG4_THRS %u, last stall %s; "
-        "encoder ratio %.4f (%s), peak err %.3f mm; bounce dev %.3f/max %.3f "
-        "mm\r\n",
+        "encoder ratio %.4f (%s), peak err %.3f mm, trims %lu (%+ld ustep); "
+        "bounce dev %.3f/max %.3f mm\r\n",
         (unsigned)st->sg, (double)st->sg_baseline, (unsigned)st->sg_thr,
         stall_source_name(st->last_stall), (double)st->enc_ratio,
         st->enc_ok ? "calibrated" : "not used",
         (double)axis_ctrl_steps_to_mm(ax, st->follow_err_peak),
+        (unsigned long)st->trim_count, (long)st->last_trim_steps,
         (double)axis_ctrl_steps_to_mm(ax, st->last_dev_steps),
         (double)axis_ctrl_steps_to_mm(ax, st->max_dev_steps));
     tmc_axis_dump(ax, console_printf);

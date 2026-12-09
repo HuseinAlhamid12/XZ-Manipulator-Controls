@@ -21,8 +21,7 @@
 #define STUCK_FRACTION 0.25f
 #define STUCK_MIN_COUNTS 64.0f
 #define STUCK_WINDOWS 2U
-#define ENC_LAG_S 0.001f     /* nominal AS5600 filter + sampling latency */
-#define ENC_LAG_TOL_S 0.001f /* uncertainty of that latency */
+#define POS_HIST_LEN 32U /* 1 ms stepgen position ring for AS5600 lag comp */
 #define FOLLOW_HITS 3U
 #define BOUNCE_TOL_MM 5.0f
 
@@ -40,6 +39,11 @@ typedef struct {
   int32_t p;
   int32_t e;
 } sample_t;
+
+typedef struct {
+  uint32_t t;
+  int32_t p;
+} pos_sample_t;
 
 typedef struct {
   axis_cfg_t cfg;
@@ -91,6 +95,12 @@ typedef struct {
   float enc_ratio;
   int32_t enc_zero;
   uint8_t follow_hits;
+  pos_sample_t pos_hist[POS_HIST_LEN];
+  uint8_t pos_hist_head;
+  uint8_t pos_hist_count;
+  /* move & end-of-move trim */
+  int32_t move_target;
+  uint8_t trim_attempts;
   /* cycle */
   int8_t cycle_dir;
 } axis_t;
@@ -145,6 +155,64 @@ static float to_mm(const axis_t *a, int32_t steps) {
 static void enter(axis_t *a, axis_state_t s) {
   a->st.state = s;
   a->t_state = axis_hw_now_ms();
+}
+
+static void pos_hist_reset(axis_t *a) {
+  a->pos_hist_head = 0U;
+  a->pos_hist_count = 0U;
+}
+
+static void pos_hist_push(axis_t *a, uint32_t now, int32_t pos) {
+  if (a->pos_hist_count > 0U) {
+    const uint8_t newest =
+        (uint8_t)((a->pos_hist_head + POS_HIST_LEN - 1U) % POS_HIST_LEN);
+    if (a->pos_hist[newest].t == now) {
+      a->pos_hist[newest].p = pos;
+      return;
+    }
+  }
+  a->pos_hist[a->pos_hist_head].t = now;
+  a->pos_hist[a->pos_hist_head].p = pos;
+  a->pos_hist_head = (uint8_t)((a->pos_hist_head + 1U) % POS_HIST_LEN);
+  if (a->pos_hist_count < POS_HIST_LEN) {
+    a->pos_hist_count++;
+  }
+}
+
+/* Return commanded stepgen position at (now - cfg.enc_lag_ms) by linearly
+ * interpolating the recorded 1 ms stepgen history ring. Falls back to linear
+ * velocity extrapolation only when the ring does not yet span enc_lag_ms. */
+static float delayed_cmd_pos(const axis_t *a, uint32_t now, float vel) {
+  const float lag_ms = (a->cfg.enc_lag_ms > 0.0f) ? a->cfg.enc_lag_ms : 0.0f;
+  uint8_t i;
+
+  if ((lag_ms <= 0.0f) || (a->pos_hist_count == 0U)) {
+    return (float)a->enc.pos;
+  }
+  for (i = 0U; i < a->pos_hist_count; i++) {
+    const uint8_t idx =
+        (uint8_t)((a->pos_hist_head + POS_HIST_LEN - 1U - i) % POS_HIST_LEN);
+    const pos_sample_t *s0 = &a->pos_hist[idx];
+    const float age0 = (float)(now - s0->t);
+
+    if (age0 >= lag_ms) {
+      if (i == 0U) {
+        return (float)s0->p;
+      }
+      {
+        const uint8_t newer_idx = (uint8_t)((idx + 1U) % POS_HIST_LEN);
+        const pos_sample_t *s1 = &a->pos_hist[newer_idx];
+        const float age1 = (float)(now - s1->t);
+        const float span = age0 - age1;
+        if (span > 0.0f) {
+          const float frac = (lag_ms - age1) / span;
+          return (float)s1->p + frac * (float)(s0->p - s1->p);
+        }
+        return (float)s0->p;
+      }
+    }
+  }
+  return (float)a->enc.pos - vel * (lag_ms * 0.001f);
 }
 
 static void go_fault(uint8_t ax, axis_fault_t f) {
@@ -245,6 +313,7 @@ static void resync_position(uint8_t ax) {
     pos = a->st.travel_steps;
   }
   (void)axis_hw_set_position(ax, pos);
+  pos_hist_reset(a);
   a->follow_hits = 0U;
 }
 
@@ -450,13 +519,13 @@ static void log_stall(uint8_t ax, const char *tag, stall_source_t src) {
 /* Homing                                                                   */
 /* ------------------------------------------------------------------------ */
 
-static void hist_push(axis_t *a, uint32_t now) {
+static void hist_push(axis_t *a, uint32_t now, float vel) {
   if (!a->enc_valid || ((now - a->t_hist) < HIST_PERIOD_MS)) {
     return;
   }
   a->t_hist = now;
   a->hist[a->hist_head].t = now;
-  a->hist[a->hist_head].p = a->enc.pos;
+  a->hist[a->hist_head].p = round_i32(delayed_cmd_pos(a, now, vel));
   a->hist[a->hist_head].e = a->enc.counts;
   a->hist_head = (uint8_t)((a->hist_head + 1U) % HIST_LEN);
   if (a->hist_count < HIST_LEN) {
@@ -583,6 +652,7 @@ static void finish_homing(uint8_t ax) {
     return;
   }
   set_run_limits(ax);
+  pos_hist_reset(a);
   a->follow_hits = 0U;
   a->st.follow_err = 0;
   a->st.follow_err_peak = 0;
@@ -636,6 +706,7 @@ static void finish_homing_single(uint8_t ax) {
     return;
   }
   set_run_limits(ax);
+  pos_hist_reset(a);
   a->follow_hits = 0U;
   a->st.follow_err = 0;
   a->st.follow_err_peak = 0;
@@ -654,13 +725,16 @@ static void finish_homing_single(uint8_t ax) {
 /* Supervision while homed                                                  */
 /* ------------------------------------------------------------------------ */
 
-/* Following error between the AS5600 and the commanded position. The
- * sensor reports the shaft angle about ENC_LAG_S late, so the commanded
- * position is shifted back by that time before comparing. Returns false
- * (after faulting the axis) when steps were lost. */
-static bool check_follow(uint8_t ax) {
+/* Delay-compensated following error watchdog between the AS5600 and the
+ * commanded stepgen trajectory. Compares the fresh encoder count against the
+ * recorded stepgen position at (now - cfg.enc_lag_ms), eliminating speed- and
+ * acceleration-induced lag bias. Returns false (after faulting) on step loss. */
+static bool check_follow(uint8_t ax, uint32_t now) {
   axis_t *a = &g_axes[ax];
   const float vel = axis_hw_velocity(ax);
+  const float lag_tol_s =
+      (a->cfg.enc_lag_tol_ms > 0.0f) ? (a->cfg.enc_lag_tol_ms * 0.001f) : 0.0f;
+  float cmd_delayed;
   float expected;
   float err;
   float allowed;
@@ -668,10 +742,10 @@ static bool check_follow(uint8_t ax) {
   if (!a->enc_cal || !a->enc_valid || !a->enc_new) {
     return true;
   }
-  expected =
-      (float)a->enc_zero + ((float)a->enc.pos - vel * ENC_LAG_S) * a->enc_ratio;
+  cmd_delayed = delayed_cmd_pos(a, now, vel);
+  expected = (float)a->enc_zero + cmd_delayed * a->enc_ratio;
   err = ((float)a->enc.counts - expected) / a->enc_ratio;
-  allowed = a->cfg.enc_follow_err_steps + fabsf(vel) * ENC_LAG_TOL_S;
+  allowed = a->cfg.enc_follow_err_steps + fabsf(vel) * lag_tol_s;
   a->st.follow_err = round_i32(err);
   if (abs_i32(a->st.follow_err) > abs_i32(a->st.follow_err_peak)) {
     a->st.follow_err_peak = a->st.follow_err;
@@ -681,7 +755,7 @@ static bool check_follow(uint8_t ax) {
     if (a->follow_hits >= FOLLOW_HITS) {
       axis_hw_log("[ENC] %c: step loss - encoder %.2f mm, commanded %.2f mm",
                   a->cfg.name, (double)to_mm(a, enc_position(a)),
-                  (double)to_mm(a, a->enc.pos));
+                  (double)to_mm(a, round_i32(cmd_delayed)));
       go_fault(ax, AX_FAULT_STEP_LOSS);
       return false;
     }
@@ -854,8 +928,8 @@ void axis_ctrl_step(uint8_t ax) {
     return;
   }
   now = axis_hw_now_ms();
+  pos_hist_push(a, now, axis_hw_position(ax));
   refresh_encoder(ax);
-
   switch (a->st.state) {
   case AX_ST_DISABLED:
   case AX_ST_IDLE:
@@ -904,7 +978,7 @@ void axis_ctrl_step(uint8_t ax) {
   case AX_ST_HOME_SEEK1:
   case AX_ST_HOME_SEEK2:
     if (a->st.state == AX_ST_HOME_SEEK2) {
-      hist_push(a, now);
+      hist_push(a, now, axis_hw_velocity(ax));
     }
     r = seek_poll(ax, now, &src);
     if (r == SEEK_STALL) {
@@ -986,14 +1060,69 @@ void axis_ctrl_step(uint8_t ax) {
     break;
 
   case AX_ST_READY:
-    (void)check_follow(ax);
+    (void)check_follow(ax, now);
     break;
 
   case AX_ST_MOVE:
     if (axis_hw_take_limit_hit(ax)) {
       go_fault(ax, AX_FAULT_LIMIT);
-    } else if (check_follow(ax) && !axis_hw_busy(ax)) {
-      enter(a, AX_ST_READY);
+    } else if (check_follow(ax, now) && !axis_hw_busy(ax)) {
+      if (a->cfg.enc_trim_enable && a->enc_cal && a->enc_valid &&
+          (a->cfg.enc_trim_max_attempts > 0U)) {
+        enter(a, AX_ST_MOVE_SETTLE);
+      } else {
+        enter(a, AX_ST_READY);
+      }
+    }
+    break;
+
+  case AX_ST_MOVE_SETTLE:
+    if (!check_follow(ax, now)) {
+      break;
+    }
+    if ((now - a->t_state) >= a->cfg.enc_trim_settle_ms) {
+      if (!a->enc_cal || !a->enc_valid) {
+        enter(a, AX_ST_READY);
+        break;
+      }
+      if (!a->enc_new) {
+        break;
+      }
+      {
+        int32_t enc_pos = enc_position(a);
+        const int32_t err_steps = a->move_target - enc_pos;
+        const int32_t abs_err = abs_i32(err_steps);
+
+        if ((abs_err <= (int32_t)a->cfg.enc_trim_deadband_steps) ||
+            ((float)abs_err > a->cfg.enc_follow_err_steps) ||
+            (a->trim_attempts >= a->cfg.enc_trim_max_attempts)) {
+          enter(a, AX_ST_READY);
+        } else {
+          float trim_speed = mm_to_stepsf(a, a->cfg.home_speed_mm_s) * 0.5f;
+          if (trim_speed < a->cfg.vmin_steps_s) {
+            trim_speed = a->cfg.vmin_steps_s;
+          }
+          if (enc_pos < 0) {
+            enc_pos = 0;
+          }
+          if (enc_pos > a->st.travel_steps) {
+            enc_pos = a->st.travel_steps;
+          }
+          if (axis_hw_set_position(ax, enc_pos)) {
+            pos_hist_reset(a);
+            pos_hist_push(a, now, enc_pos);
+            a->follow_hits = 0U;
+            a->trim_attempts++;
+            a->st.trim_count++;
+            a->st.last_trim_steps = err_steps;
+            axis_hw_move_to(ax, a->move_target, trim_speed,
+                            mm_to_stepsf(a, a->cfg.home_accel_mm_s2));
+            enter(a, AX_ST_MOVE);
+          } else {
+            enter(a, AX_ST_READY);
+          }
+        }
+      }
     }
     break;
 
@@ -1002,7 +1131,7 @@ void axis_ctrl_step(uint8_t ax) {
       go_fault(ax, AX_FAULT_LIMIT);
       break;
     }
-    if (a->st.homed && !check_follow(ax)) {
+    if (a->st.homed && !check_follow(ax, now)) {
       break;
     }
     if ((now - a->t_sg_poll) >= a->cfg.sg_poll_ms) {
@@ -1029,7 +1158,7 @@ void axis_ctrl_step(uint8_t ax) {
       go_fault(ax, AX_FAULT_LIMIT);
       break;
     }
-    if (!check_follow(ax)) {
+    if (!check_follow(ax, now)) {
       break;
     }
     if (a->cfg.cycle_sg_guard && !crash_guard(ax, now)) {
@@ -1044,7 +1173,7 @@ void axis_ctrl_step(uint8_t ax) {
     break;
 
   case AX_ST_CYCLE_DWELL:
-    if (check_follow(ax) && ((now - a->t_state) >= a->cfg.cycle_dwell_ms)) {
+    if (check_follow(ax, now) && ((now - a->t_state) >= a->cfg.cycle_dwell_ms)) {
       a->cycle_dir = (int8_t)-a->cycle_dir;
       start_cycle_leg(ax);
     }
@@ -1220,6 +1349,8 @@ bool axis_ctrl_move_mm(uint8_t ax, float target_mm) {
     return false;
   }
   set_run_limits(ax);
+  a->move_target = target;
+  a->trim_attempts = 0U;
   axis_hw_move_to(ax, target, mm_to_stepsf(a, a->cfg.cycle_speed_mm_s),
                   mm_to_stepsf(a, a->cfg.cycle_accel_mm_s2));
   enter(a, AX_ST_MOVE);
@@ -1314,6 +1445,7 @@ void axis_ctrl_stop(uint8_t ax) {
     a->stop_resync = true;
     enter(a, AX_ST_STOPPING);
     break;
+  case AX_ST_MOVE_SETTLE:
   case AX_ST_CYCLE_DWELL:
     a->st.cycling = false;
     enter(a, AX_ST_READY);
@@ -1399,9 +1531,9 @@ const char *axis_ctrl_state_name(axis_state_t s) {
       "DISABLED",      "IDLE",           "HOME-PREP",     "HOME-BACKOFF",
       "HOME-SEEK1",    "HOME-SETTLE1",   "HOME-RETRACT1", "HOME-SEEK2",
       "HOME-SETTLE2",  "HOME-RETRACT2",  "READY",         "MOVE",
-      "JOG",           "CYCLE",          "DWELL",         "BOUNCE-SEEK",
-      "BOUNCE-SETTLE", "BOUNCE-RETRACT", "STOPPING",      "FAULT"};
-
+      "MOVE-SETTLE",   "JOG",            "CYCLE",         "DWELL",
+      "BOUNCE-SEEK",   "BOUNCE-SETTLE",  "BOUNCE-RETRACT","STOPPING",
+      "FAULT"};
   return ((unsigned)s < (unsigned)AX_ST_COUNT) ? names[s] : "?";
 }
 

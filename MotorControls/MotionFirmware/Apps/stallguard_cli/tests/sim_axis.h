@@ -21,6 +21,7 @@ typedef struct {
     float   enc_ratio;   /* counts per microstep, signed */
     int32_t enc_offset;  /* counts at true position 0 */
     uint8_t enc_source;  /* rotor seen by this encoder (swap test) */
+    uint8_t enc_lag_ms;  /* AS5600 filter + I2C group delay in ms (0 -> 1 ms) */
     bool    spi_fail;
 } sim_axis_cfg_t;
 
