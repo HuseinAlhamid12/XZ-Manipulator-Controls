@@ -1,11 +1,11 @@
 # MotionFirmware — StallGuard4 Interactive CLI Profile (`stallguard_cli`)
 
-Interactive **STM32H723ZET6 (`BIGTREETECH SKR Octopus Pro V1.1`)** firmware profile that drives the two NEMA 17 axes of the 2-Axis (XZ) Cartesian manipulator through **Trinamic TMC2240** drivers (`SPI1` + STEP/DIR) and reads dual **AS5600** magnetic encoders (`I2C1` & `I2C4`).
+Interactive **STM32H723ZET6 (`BIGTREETECH SKR Octopus Pro V1.1`)** firmware profile that drives the three NEMA 17 axes (**X**, **Z**, and **R / Theta**) through **Trinamic TMC2240** drivers (`SPI1` + STEP/DIR), reads dual **AS5600** magnetic encoders (`I2C1` & `I2C4` concurrent IT with `CAL_FLASH` LUTs), and streams unified 24-channel telemetry at up to 1000 Hz over **SEGGER RTT Channel 1**.
 
 > [!IMPORTANT]
-> This is the interactive **`stallguard_cli`** bench/calibration profile under [`MotorControls/MotionFirmware/Apps/stallguard_cli/`](./) (built as `MotionFirmware_StallGuardCLI.*`). For the default binary-only live vision & metrology executor (`motion_diagnostics`), see [`../motion_diagnostics/README.md`](../motion_diagnostics/README.md) and [`../../README.md`](../../README.md).
+> **`stallguard_cli`** (built as `MotionFirmware_StallGuardCLI.*` / `Release-StallGuard`) is the **bench and characterization harness** — it has an ASCII console + SEGGER RTT Ch 1 stream and **no** 18-byte `VisionSystem` (`0xAA 0x55`) UART parser. Conversely, the binary vision executor (`Apps/motion_diagnostics`, see [`../motion_diagnostics/README.md`](../motion_diagnostics/README.md)) does **not** include the delay-compensated slip watchdog, end-of-move micro-trim, `TIM23` R-axis, or 500 Hz RTT Ch 1 telemetry. **Architecture decision:** `stallguard_cli` remains the bench/commissioning firmware while loaded gantry mechanics are validated; once finalized, a unified production release firmware (**`XZ-MotionFirmware`**) will combine these proven motion modules with the 18-byte `VisionSystem` UART ingress.
 
-The application features two-end **StallGuard4** sensorless homing, travel measurement, and continuous `soft`/`bounce` cycle modes over an interactive ASCII console (`USART2` + SEGGER RTT).
+The application features two-end **StallGuard4** sensorless homing, travel measurement, delay-compensated slip supervision, end-of-move micro-trim, non-blocking `TIM23` rotation, and continuous `soft`/`bounce` cycle modes over an interactive ASCII console (`USART2` + USB-CDC + SEGGER RTT Ch 0).
 
 ---
 
@@ -21,9 +21,10 @@ Full wiring schematics, pinouts, and power distribution rules:
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :--- |
 | **0 = Z** (T8x8 Lead Screw, 400 µsteps/mm) | TMC2240 #0 (`MOTOR1`) | `PD11` | `PG0` | `PG1` | `PF15` | `TIM2` | `I2C4` (`PB6` SCL, `PB7` SDA on `J43`) |
 | **1 = X** (GT2 20T Belt, 80 µsteps/mm) | TMC2240 #1 (`MOTOR0`) | `PC4` | `PF13` | `PF12` | `PF14` | `TIM5` | `I2C1` (`PB8` SCL, `PB9` SDA on `J73`) |
+| **2 = R / Theta** (End-Effector Rotation) | TMC2240 #2 (`MOTOR2_1`) | `PC6` | `PF11` | `PG3` | `PG5` | `TIM23` | Open-loop (`MSCNT` phase-locked) |
 
-- **Shared `SPI1`** (Mode 3, 3.125 MHz): `PA5` (SCK), `PA6` (MISO), `PA7` (MOSI). `MOTOR2_1` (`CS2=PC6`, `ENN2=PG5`) is kept disabled at reset and in fault shutdown.
-- **Console / Telemetry:** Dual broadcast on `USART2` (`PD5`/`PD6` on `J26` @ `115200 8N1`) and **SEGGER RTT** (Terminal 0).
+- **Shared `SPI1`** (Mode 3, 3.125 MHz): `PA5` (SCK), `PA6` (MISO), `PA7` (MOSI).
+- **Console / Telemetry:** ASCII CLI on `USART2` (`PD5`/`PD6` on `J26` @ `115200 8N1`), non-blocking USB-CDC, and **SEGGER RTT Channel 0**; high-rate unified 24-channel telemetry (10–1000 Hz, `32 KB` `NO_BLOCK_SKIP`) on **SEGGER RTT Channel 1**.
 - **Button `B1` / LED `LD2`:** `B1` on `PG15` (`STOP7` `J34`), `LD2` on `PD15` (`FAN5` LED `D27`).
 
 > [!NOTE]
@@ -130,7 +131,8 @@ Connect to `USART2` (`PD5`/`PD6` on `J26` @ 115200 8N1) or open SEGGER RTT Termi
 - **`soft` (Default):** Smooth trapezoidal moves between soft limits, strictly counted in microsteps without contacting hard stops.
 - **`bounce`:** Repeatedly seeks into hard stops using StallGuard4. Logs deviation from homed travel, providing automated repeatability verification (Thesis Section 3.7.3).
 - **Delay-Compensated Slip Watchdog (`axis_ctrl.c`):** Maintains a 32-entry 1 ms stepgen position ring buffer (`delayed_cmd_pos`) to compare each fresh AS5600 reading against the recorded commanded trajectory shifted back by the measured per-axis group delay (`enc_lag_ms`: `5.06 ms` Z, `4.82 ms` X; `enc_lag_tol_ms = 0.5 ms`). Used during both runtime following-error supervision (`AX_FAULT_STEP_LOSS` at 2 fullsteps + `0.5 ms × |v|`) and `SEEK2` encoder-ratio calibration.
-- **End-of-Move Closed-Loop Micro-Trim (`AX_ST_MOVE_SETTLE`):** After a homed `move` stops with a calibrated encoder, waits `enc_trim_settle_ms` (`20 ms`), reads a fresh settled AS5600 sample, and if `2 < |target - enc_pos| <= enc_follow_err_steps` (up to `enc_trim_max_attempts = 2`), re-syncs stepgen to the encoder position and executes a gentle bounded correction move. Status is exposed via `diag` (`trims N (+/-M ustep)`).
+- **End-of-Move Closed-Loop Micro-Trim (`AX_ST_MOVE_SETTLE` / `"MOVE-SETTLE"`):** When `enc_trim_enable = true` and a homed `move` stops with a calibrated encoder, waits `enc_trim_settle_ms` (`20 ms`), reads a fresh settled AS5600 sample, and if `enc_trim_deadband_steps` (`2`) `< |target - enc_pos| <= enc_follow_err_steps` (up to `enc_trim_max_attempts = 2`), re-syncs stepgen to the encoder position and executes a gentle bounded correction move. Status is exposed via `diag` (`trims N (+/-M ustep)`).
+
 ---
 
 ## 7. Firmware Architecture & Source Modules
@@ -140,19 +142,19 @@ MotorControls/MotionFirmware/
 ├── Apps/stallguard_cli/
 │   ├── Inc/ & Src/
 │   │   ├── motion_profile.c/.h  # Integer trapezoidal planner & step sequencer (Host tested)
-│   │   ├── stepgen.c/.h         # TIM2/TIM5 update ISRs for step pulse generation
+│   │   ├── stepgen.c/.h         # TIM2 (Z), TIM5 (X), and TIM23 (R) update ISRs for step pulse generation
 │   │   ├── stall_detect.c/.h    # StallGuard4 blanking, baseline EMA, and confirmation logic
-│   │   ├── axis_ctrl.c/.h       # Homing, cycling, positioning, and fault state machines
+│   │   ├── axis_ctrl.c/.h       # Homing, cycling, delay-compensated slip watchdog, MOVE-SETTLE trim, fault FSM
 │   │   ├── axis_hw.c/.h         # Hardware binding for timer/GPIO/SPI/I2C axes
 │   │   ├── tmc_calc.c/.h        # Current scaling, register math, and chopper configs
 │   │   ├── tmc_axis.c/.h        # TMC2240 register configuration and health diagnostics
 │   │   ├── enc_track.c/.h       # AS5600 multi-turn angle unwrapping
-│   │   ├── encoder.c/.h         # Dual I2C driver integration & bus recovery
-│   │   ├── console.c/.h         # DMA UART & SEGGER RTT CLI console
+│   │   ├── encoder.c/.h         # Concurrent dual-I2C IT AS5600 driver, CAL_FLASH LUTs & bus recovery
+│   │   ├── console.c/.h         # DMA UART, non-blocking USB-CDC & SEGGER RTT Ch 0 CLI console
 │   │   ├── cmd_parse.c/.h       # Tokenizer & command line interpreter
-│   │   └── app.c / app_config.c # Sequencing, B1 button debouncing, telemetry loop
-│   └── tests/                   # Complete host CTest simulation harness
-├── Core/                        # Shared CubeMX H723 initialization (clock, GPIO, SPI1, USART2, I2C1/I2C4, TIM2/5)
+│   │   └── app.c / app_config.c # Sequencing, non-blocking R-axis FSM, 24-ch RTT Ch 1 stream, B1 button
+│   └── tests/                   # Complete host CTest simulation harness (incl. 5 ms lag & trim tests)
+├── Core/                        # Shared CubeMX H723 initialization (clock, GPIO, SPI1, USART2, I2C1/I2C4, TIM2/5/23)
 └── cmake/                       # Arm toolchain definitions and CubeMX build scripts
 ```
 
