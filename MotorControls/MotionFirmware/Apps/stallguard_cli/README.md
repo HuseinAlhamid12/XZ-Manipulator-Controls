@@ -63,8 +63,7 @@ cmake --build --preset Debug-StallGuard
 ```
 
 ### Host Simulation Unit Tests
-Exhaustive host unit tests (4 CTest suites: `test_motion_profile`, `test_units`, `test_axis_ctrl`, and `test_lut_cal`) verifying the trapezoidal planner, StallGuard4 detector, encoder unwrap, CW+CCW LUT calibration + NOR-mock Flash persistence, TMC2240 math, console parser, and closed-loop homing/fault simulation (supports `clang` or `gcc`):
-
+Exhaustive host unit tests (4 CTest suites: `test_motion_profile`, `test_units`, `test_axis_ctrl`, and `test_lut_cal`) verifying the trapezoidal planner, StallGuard4 detector, encoder unwrap, CW+CCW LUT calibration + NOR-mock Flash persistence, TMC2240 math, console parser, and closed-loop homing/fault/5 ms-lagged slip-watchdog/end-of-move-trim simulation (supports `clang` or `gcc`):
 ```powershell
 cmake -S Apps\stallguard_cli\tests -B Apps\stallguard_cli\tests\build-host -G Ninja -DCMAKE_C_COMPILER=clang
 cmake --build Apps\stallguard_cli\tests\build-host
@@ -108,7 +107,7 @@ Connect to `USART2` (`PD5`/`PD6` on `J26` @ 115200 8N1) or open SEGGER RTT Termi
 | `move <axis> <mm>` | Move a homed axis to an absolute position (e.g. `move z 42.5`) |
 | `set <axis> <param> <val>` | Runtime tuning (e.g. `set x hspeed 80`). Typing `set` lists all tunable parameters |
 | `get [axis]` | Display all active configuration parameters |
-| `diag [axis]` | Dump TMC2240 registers, StallGuard load values, and encoder diagnostics (including LUT status and live 20 Hz PLL velocity `vel ... deg/s`) |
+| `diag [axis]` | Dump TMC2240 registers, StallGuard load values, and encoder diagnostics (including LUT status, live 20 Hz PLL velocity `vel ... deg/s`, peak following error, and end-of-move `trims` count) |
 | `log 0\|1\|2` | Set telemetry level: 0 = events only, 1 = +status every 250 ms, 2 = +SG4 trace |
 | `cal_lut <axis> [h]` | Run 50-stop CW+CCW AS5600 sweep (`1 rev`), build Fourier LUT (`h=1..8`, default `4`), save to STM32H7 Flash Sector 3 (`CAL_FLASH`), and activate in RAM (refused unless all axes are idle; emits `[CAL_LUT] <ax>: DONE ...` or `ERR ...`) |
 | `lut_status [axis]` | Show STM32H7 Flash Sector 3 (`0x08060000`) append-only slot metadata, active RAM LUT CRC32/monotonicity, and `vel_dps` (`[LUT]` `key=value` format) |
@@ -127,10 +126,11 @@ Connect to `USART2` (`PD5`/`PD6` on `J26` @ 115200 8N1) or open SEGGER RTT Termi
 4. **Retract & Seek 2:** Traverses full axis to the opposite end. Calibrates encoder ratio and records true travel distance.
 5. **Coordinate Zeroing:** MIN end set to $0.0\ \text{mm}$; soft limits set to `[margin, travel - margin]`. Switches to RUN current profile.
 
-### B. Cycle Modes
-- **`soft` (Default):** Smooth trapezoidal moves between soft limits, strictly counted in microsteps without contacting hard stops. Continuous AS5600 following error check (2 fullsteps threshold) trips fault on lost steps.
+### B. Cycle Modes, Delay-Compensated Slip Watchdog & End-of-Move Trim
+- **`soft` (Default):** Smooth trapezoidal moves between soft limits, strictly counted in microsteps without contacting hard stops.
 - **`bounce`:** Repeatedly seeks into hard stops using StallGuard4. Logs deviation from homed travel, providing automated repeatability verification (Thesis Section 3.7.3).
-
+- **Delay-Compensated Slip Watchdog (`axis_ctrl.c`):** Maintains a 32-entry 1 ms stepgen position ring buffer (`delayed_cmd_pos`) to compare each fresh AS5600 reading against the recorded commanded trajectory shifted back by the measured per-axis group delay (`enc_lag_ms`: `5.06 ms` Z, `4.82 ms` X; `enc_lag_tol_ms = 0.5 ms`). Used during both runtime following-error supervision (`AX_FAULT_STEP_LOSS` at 2 fullsteps + `0.5 ms × |v|`) and `SEEK2` encoder-ratio calibration.
+- **End-of-Move Closed-Loop Micro-Trim (`AX_ST_MOVE_SETTLE`):** After a homed `move` stops with a calibrated encoder, waits `enc_trim_settle_ms` (`20 ms`), reads a fresh settled AS5600 sample, and if `2 < |target - enc_pos| <= enc_follow_err_steps` (up to `enc_trim_max_attempts = 2`), re-syncs stepgen to the encoder position and executes a gentle bounded correction move. Status is exposed via `diag` (`trims N (+/-M ustep)`).
 ---
 
 ## 7. Firmware Architecture & Source Modules

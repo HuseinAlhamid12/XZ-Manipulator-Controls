@@ -104,12 +104,11 @@ Swept TMC2240 RMS current across `400, 600, 800, 1000, 1200 mA` (dynamically re-
 
 ## Interactive Rerun Replay & Reproduction
 
-Open the unified 5-phase interactive timeline (`1,655,953` logged scalar rows across all 5 phases, `0` unsorted timelines):
+Open the unified 5-phase interactive replay (`5,843` synchronized 20 Hz 3D/2D animation frames + full 250–500 Hz columnar telemetry, featuring the **3D Workbench Digital Twin** with thermally color-mapped TMC2240 heatsinks, spinning 3D rotors, 15× exaggerated torsional-error ghost arms, and SG4 VU pillars; the **3D Phase E2 StallGuard4 Landscape** with live operating-point cursor; the **Live 2D Rotor Cockpit HUD**; and **Dynamic Shaft-vs-Stepgen Tracking Error**):
 
 ```powershell
 rerun docs/testing/records/rtt_bench_extended_20261208/rtt_bench_extended_20261208.rrd
 ```
-
 Re-run the automated bench suite or regenerate figures/replay from saved CSVs:
 
 ```powershell

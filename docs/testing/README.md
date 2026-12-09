@@ -20,6 +20,10 @@ Direktori ini berisi matriks perencanaan, skenario uji, lembar data pengukuran, 
   Studi diagnostik AS5600 Tahap 3 (enclosure 3D-print baru sumbu X, `AGC=36–38`, `ML=0`, 4/4 PASS, serta perbandingan 3 tahap airgap + analisis FFT/PSD MATLAB R2025b).
 - **[`records/as5600_post_lut_verified_20261208/README.md`](records/as5600_post_lut_verified_20261208/README.md)**:  
   Verifikasi empiris pasca-kalibrasi LUT Flash Sektor 3 (`0x52123795` pada X → `±0.0117 mm`, `0x9ED869BB` pada Z → `±0.0019 mm`), tracking kecepatan PLL 20 Hz (`−900..+900 deg/s`), benchmark I²C konkuren Mode D (`304 µs`), serta dashboard Rerun empiris 2-act.
+- **[`records/rtt_full_diagnostics_20261208/README.md`](records/rtt_full_diagnostics_20261208/README.md)**:  
+  Diagnostik menyeluruh 5-fase berbasis **SEGGER RTT Channel 1** (`75.477` sampel @ `500–992 Hz`, `0` drop) pasca-kalibrasi ulang `cal_lut x 6` (`X LUT 0.076° RMS`, bullseye `< ±0.02 mm`, koordinasi simultan 3-sumbu `X+Z+R` `TIM23`, serta repeatability 17-siklus) lengkap dengan 8 figur dan replay Rerun `.rrd`.
+- **[`records/rtt_bench_extended_20261208/README.md`](records/rtt_bench_extended_20261208/README.md)**:  
+  Karakterisasi bangku pra-perakitan 5-fase (`149.416` sampel @ `500 Hz`, `0` drop): persistensi `CAL_FLASH` lintas cold-reset, peta 2D `SG4` arus × kecepatan (`400..1200 mA`), amplop kecepatan/akselerasi hingga `1800 deg/s` & `21.6 kdeg/s²` (resonansi Z `~540 deg/s`), sweep sumbu R `TIM23` (`TPWMTHRS = 120 deg/s`), thermal soak 3-menit, serta replay Rerun `.rrd` dengan **3D Workbench Digital Twin**, **3D SG4 Landscape**, dan **2D Rotor Cockpit HUD**.
 - **[`test_methodology.md`](test_methodology.md)**: Hierarki pengujian V-model (Level 1–4), kebijakan transport akuisisi data **SEGGER RTT vs. UART**, serta perintah verifikasi otomatis; prosedur verifikasi firmware dan rencana uji bangku juga dirangkum pada [bagian 7 desain motion diagnostics](../architecture/motion_diagnostics_design.md#7-verification-and-bench-plan).
 
 ---
@@ -85,4 +89,4 @@ cmake --build MotorControls\Drivers\TMC2240-Driver\Tests\build-host
 ctest --test-dir MotorControls\Drivers\TMC2240-Driver\Tests\build-host --output-on-failure
 ```
 
-> **Next Steps (Assembled Machine Commissioning):** Seluruh checklist bangku AS5600 (I²C konkuren Mode D, kalibrasi LUT Flash Sektor 3, dan tracking kecepatan PLL 20 Hz) telah terverifikasi pada [`records/as5600_post_lut_verified_20261208/README.md`](records/as5600_post_lut_verified_20261208/README.md). Langkah berikutnya setelah perakitan mekanik penuh adalah menambahkan telemetri biner **SEGGER RTT Channel 1 (500 Hz)**, menjalankan commissioning berbeban (homing StallGuard4, repeatability, tracking *closed-loop*), dan mengintegrasikan sumbu $\theta$ + gripper + `VisionSystem`.
+> **Next Steps (Full Mechanical Assembly & Unified `XZ-MotionFirmware`):** Telemetri **SEGGER RTT Channel 1 (500–992 Hz, 0 drop)**, karakterisasi bangku 3-sumbu pra-perakitan, *delay-compensated slip watchdog*, dan *end-of-move micro-trim* telah selesai di `stallguard_cli`. Langkah berikutnya adalah perakitan mekanik penuh, commissioning berbeban (homing StallGuard4, resonansi berbeban, verifikasi `diag` watchdog/trim), lalu membangun firmware produksi terpadu (`XZ-MotionFirmware`) yang menggabungkan modul gerak matang tersebut dengan parser UART 18-byte `VisionSystem` + kamera.
