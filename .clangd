@@ -1,2 +1,14 @@
 CompileFlags:
   CompilationDatabase: "MotorControls/MotionFirmware/build/Debug"
+
+---
+If:
+  PathMatch: MotorControls/Drivers/AS5600/tests/.*
+CompileFlags:
+  CompilationDatabase: "MotorControls/MotionFirmware/build/host-as5600"
+
+---
+If:
+  PathMatch: MotorControls/Drivers/TMC2240-Driver/Tests/.*
+CompileFlags:
+  CompilationDatabase: "MotorControls/MotionFirmware/build/host-tmc2240"

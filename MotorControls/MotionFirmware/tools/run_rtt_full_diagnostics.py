@@ -28,6 +28,7 @@ import statistics
 import subprocess
 import time
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import serial
@@ -397,7 +398,7 @@ def analyze_phase2(rows: list[dict], tstats: dict) -> tuple[dict, dict]:
         ("Z", "zc", "zu", "zp", "zmg", "zag", "zsg", z_sign),
     ):
         segs = segment_phase2_cw_ccw(rows, pk)
-        ax_d: dict[str, object] = {}
+        ax_d: dict[str, Any] = {}
         dir_curves: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         plot_curves[ax] = {}
         for label in ("CW", "CCW"):

@@ -8,6 +8,10 @@ md_tests := "MotorControls/MotionFirmware/Apps/motion_diagnostics/Tests"
 md_build := "MotorControls/MotionFirmware/build/host-diagnostics"
 sg_tests := "MotorControls/MotionFirmware/Apps/stallguard_cli/tests"
 sg_build := "MotorControls/MotionFirmware/build/host-stallguard"
+as5600_dir := "MotorControls/Drivers/AS5600"
+as5600_build := "MotorControls/MotionFirmware/build/host-as5600"
+tmc_tests := "MotorControls/Drivers/TMC2240-Driver/Tests"
+tmc_build := "MotorControls/MotionFirmware/build/host-tmc2240"
 
 # List available recipes
 default:
@@ -77,6 +81,8 @@ lsp-refresh: (fw-configure "Debug")
     cmake -S {{mc_tests}} -B {{mc_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
     cmake -S {{md_tests}} -B {{md_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
     cmake -S {{sg_tests}} -B {{sg_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    cmake -S {{as5600_dir}} -B {{as5600_build}} -G Ninja -DAS5600_BUILD_TESTS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    cmake -S {{tmc_tests}} -B {{tmc_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
 # Run clangd diagnostic check on a single C/C++ file
 clangd-check file:

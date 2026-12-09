@@ -4,6 +4,7 @@ extra-paths = [
     "VisionSystem/04_Source_Code",
     "packages/motion_diagnostics/src",
     "MotorControls/MotionFirmware/tools/diag/src",
+    "MotorControls/MotionFirmware/tools",
 ]
 
 [src]
@@ -23,8 +24,14 @@ include = [
     "VisionSystem/04_Source_Code/6_test_video.py",
     "MotorControls/MotionFirmware/tools/as5600_magnet_study.py",
     "MotorControls/MotionFirmware/tools/stallguard_to_rerun.py",
+    "MotorControls/MotionFirmware/tools/as5600_cal_to_rerun.py",
+    "MotorControls/MotionFirmware/tools/generate_rtt_bench_extended_figures.py",
+    "MotorControls/MotionFirmware/tools/generate_rtt_diagnostic_figures.py",
+    "MotorControls/MotionFirmware/tools/plot_rtt_500hz_sweep.py",
+    "MotorControls/MotionFirmware/tools/rtt_bench_extended_to_rerun.py",
+    "MotorControls/MotionFirmware/tools/rtt_diagnostics_to_rerun.py",
 ]
 
 [overrides.rules]
 # Optional training/visualization deps (torch, ultralytics, rerun, polars, matplotlib) are not installed in the base venv
-unresolved-import = "ignore"
+import-not-found = "ignore"

@@ -377,7 +377,7 @@ def load_rtt_500hz_sweep(csv_path: Path) -> list[dict]:
             zc = int(r["z_cnt"])
             xp = int(r["x_pos_ustep"])
             zp = int(r["z_pos_ustep"])
-            if x_cnt0 is None:
+            if x_cnt0 is None or z_cnt0 is None or x_pos0 is None or z_pos0 is None:
                 x_cnt0, z_cnt0, x_pos0, z_pos0 = xc, zc, xp, zp
             x_cmd = float(r["x_cmd_dps"])
             z_cmd = float(r["z_cmd_dps"])

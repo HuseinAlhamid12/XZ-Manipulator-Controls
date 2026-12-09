@@ -23,3 +23,9 @@ If:
   PathMatch: Apps/stallguard_cli/tests/.*
 CompileFlags:
   CompilationDatabase: "build/host-stallguard"
+
+---
+If:
+  PathMatch: Core/Inc/stm32h7xx_hal_conf\.h
+CompileFlags:
+  Add: ["-include", "stm32h7xx_hal_def.h"]

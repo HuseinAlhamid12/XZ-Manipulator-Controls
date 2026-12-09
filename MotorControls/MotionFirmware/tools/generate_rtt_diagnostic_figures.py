@@ -29,6 +29,7 @@ import argparse
 import json
 import math
 from pathlib import Path
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -182,7 +183,7 @@ def extract_phase2_axis(df: pl.DataFrame, ax_prefix: str) -> dict:
         else -1.0
     )
 
-    out: dict[str, dict] = {}
+    out: dict[str, Any] = {}
     for dir_key, tag in (("CW", "CW_360"), ("CCW", "CCW_360")):
         sub = df.filter(pl.col("phase_tag") == tag)
         pos_deg = (
