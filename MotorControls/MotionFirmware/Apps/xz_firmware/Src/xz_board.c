@@ -48,7 +48,6 @@
 
 /* Core headers last: xz_types.h poisons heap identifiers. */
 #include "xz_config.h"
-#include "xz_kinematics.h"
 #include "xz_protocol.h"
 #include "xz_safety_io.h"
 #include "xz_sequencer.h"

@@ -3,6 +3,7 @@
 #include "step_engine.h"
 #include "encoder_sampler.h"
 #include "driver_evidence.h"
+#include "diag_record.h"
 typedef enum {
     HOME_IDLE, HOME_PREP, HOME_SEEK, HOME_STOP, HOME_BACKOFF,
     HOME_LATCH, HOME_LATCH_STOP, HOME_CLEARANCE, HOME_SETTLE, HOME_DONE

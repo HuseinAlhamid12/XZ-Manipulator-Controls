@@ -11,9 +11,9 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <string.h>
+#include <string.h> /* IWYU pragma: export */
 
-#include "xz_types.h"
+#include "xz_types.h" /* IWYU pragma: export */
 
 static unsigned g_checks;
 static unsigned g_failures;
@@ -75,7 +75,7 @@ static unsigned g_failures;
         (void)printf("  [%s] %s\n", (g_failures == xz_before_) ? " ok " : "FAIL", #test_fn); \
     } while (0)
 
-static int xz_test_finish(const char *suite)
+static inline int xz_test_finish(const char *suite)
 {
     (void)printf("%s: %u checks, %u failures\n", suite, g_checks, g_failures);
     return (g_failures == 0U) ? 0 : 1;

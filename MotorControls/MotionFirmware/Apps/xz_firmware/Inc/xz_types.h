@@ -7,9 +7,9 @@
  * identifiers poisoned below may not appear in any later declaration.
  */
 
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdint.h>
+#include <stdbool.h> /* IWYU pragma: export */
+#include <stddef.h> /* IWYU pragma: export */
+#include <stdint.h> /* IWYU pragma: export */
 
 #if defined(__GNUC__) || defined(__clang__)
 #define XZ_NODISCARD __attribute__((warn_unused_result))

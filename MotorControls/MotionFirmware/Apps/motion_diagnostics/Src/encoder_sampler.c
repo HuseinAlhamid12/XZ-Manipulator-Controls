@@ -1,4 +1,5 @@
 #include "encoder_sampler.h"
+#include "diag_record.h"
 #include <string.h>
 
 void encoder_sampler_init(encoder_sampler_t *s, const motion_config_t *c, encoder_io_t io)

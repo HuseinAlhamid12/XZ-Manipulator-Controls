@@ -26,8 +26,8 @@
 #pragma GCC diagnostic ignored "-Wswitch-default"
 #pragma GCC diagnostic ignored "-Wswitch-enum"
 #endif
-#include "main.h"
-#include "fw_app.h"
+#include "main.h" /* IWYU pragma: export */
+#include "fw_app.h" /* IWYU pragma: export */
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif

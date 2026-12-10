@@ -3,7 +3,6 @@
 #include "encoder_unwrap.h"
 #include "motion_config.h"
 #include "as5600_observer.h"
-#include "diag_record.h"
 #define ENCODER_CONF_MASK 0x3FFFU
 #define ENCODER_CONF_EXPECTED 0x0300U
 typedef struct {

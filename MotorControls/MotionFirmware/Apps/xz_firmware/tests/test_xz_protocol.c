@@ -633,7 +633,8 @@ static void test_home_result_record(void)
     home[1].agc = 0x80U;
 
     XZ_CHECK_EQ(xz_proto_encode_home_result(&hdr, home, buf, sizeof(buf), &len), XZ_OK);
-    verify_record(buf, len, 124U, XZ_REPLY_HOME_RESULT, XZ_REPLY_HOME_PAYLOAD_LEN);
+    verify_record(buf, len, 124U, XZ_REPLY_HOME_RESULT,
+                  (size_t)XZ_REPLY_HOME_AXES * (size_t)XZ_REPLY_HOME_AXIS_LEN);
     verify_header(buf, &hdr, 0U);
     XZ_CHECK_EQ(buf[40], 0);
     XZ_CHECK_EQ(buf[41], XZ_HOME_RESULT_OK);
@@ -663,7 +664,8 @@ static void test_command_result_record(void)
     ph[2].health_end_age_ms = 0xBEEFU;
 
     XZ_CHECK_EQ(xz_proto_encode_command_result(&hdr, 3U, ph, buf, sizeof(buf), &len), XZ_OK);
-    verify_record(buf, len, 356U, XZ_REPLY_COMMAND_RESULT, XZ_REPLY_COMMAND_PAYLOAD_LEN);
+    verify_record(buf, len, 356U, XZ_REPLY_COMMAND_RESULT,
+                  (size_t)XZ_REPLY_PHASES * (size_t)XZ_REPLY_PHASE_LEN);
     verify_header(buf, &hdr, 3U);
     XZ_CHECK_EQ(buf[41], 1);
     XZ_CHECK_EQ(le16(&buf[42]), XZ_PH_BEGUN | XZ_PH_COMPLETE);
@@ -676,7 +678,8 @@ static void test_command_result_record(void)
     XZ_CHECK_EQ(xz_proto_encode_command_result(&hdr, 3U, NULL, buf, sizeof(buf), &len), XZ_ERR_NULL);
     XZ_CHECK_EQ(xz_proto_encode_command_result(&hdr, 0U, ph, buf, sizeof(buf), &len), XZ_OK);
     XZ_CHECK_EQ(buf[38], 0);
-    verify_record(buf, len, 356U, XZ_REPLY_COMMAND_RESULT, XZ_REPLY_COMMAND_PAYLOAD_LEN);
+    verify_record(buf, len, 356U, XZ_REPLY_COMMAND_RESULT,
+                  (size_t)XZ_REPLY_PHASES * (size_t)XZ_REPLY_PHASE_LEN);
 }
 
 static void test_record_crc_detects_corruption(void)

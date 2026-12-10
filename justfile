@@ -1,6 +1,5 @@
-set windows-shell := ["pwsh.exe", "-NoLogo", "-NoProfile", "-Command"]
-
-fw_dir := "MotorControls/MotionFirmware"
+[windows]
+set shell := ["pwsh.exe", "-NoLogo", "-NoProfile", "-Command"]
 diag_dir := "MotorControls/MotionFirmware/tools/diag"
 mc_tests := "MotorControls/MotionFirmware/Apps/motion_characterization/tests"
 mc_build := "MotorControls/MotionFirmware/build/host-characterization"
@@ -85,7 +84,7 @@ test-host-xz:
     ctest --test-dir {{xz_build}} --output-on-failure
 
 # Refresh all compile_commands.json databases for clangd
-lsp-refresh: (fw-configure "Debug")
+lsp-refresh: (fw-configure "Debug") (fw-configure "Debug-XZFirmware")
     cmake -S {{mc_tests}} -B {{mc_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
     cmake -S {{md_tests}} -B {{md_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
     cmake -S {{sg_tests}} -B {{sg_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
