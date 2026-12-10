@@ -56,6 +56,22 @@
                 "CMAKE_BUILD_TYPE": "Debug",
                 "FIRMWARE_APP": "usb_cdc"
             }
+        },
+        {
+            "name": "Debug-XZFirmware",
+            "inherits": "default",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "FIRMWARE_APP": "xz_firmware"
+            }
+        },
+        {
+            "name": "Release-XZFirmware",
+            "inherits": "default",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "FIRMWARE_APP": "xz_firmware"
+            }
         }
     ],
     "buildPresets": [
@@ -82,6 +98,14 @@
         {
             "name": "Debug-UsbCdc",
             "configurePreset": "Debug-UsbCdc"
+        },
+        {
+            "name": "Debug-XZFirmware",
+            "configurePreset": "Debug-XZFirmware"
+        },
+        {
+            "name": "Release-XZFirmware",
+            "configurePreset": "Release-XZFirmware"
         }
     ]
 }

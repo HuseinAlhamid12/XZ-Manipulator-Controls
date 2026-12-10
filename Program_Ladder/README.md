@@ -9,7 +9,7 @@ This directory contains the ladder logic program for the conveyor feeding and so
 The PLC operates as the industrial material handling layer, responsible for:
 - Conveyor belt start/stop and variable speed control.
 - Optical proximity sensing for part presence and arrival gating.
-- Interlocking with the STM32H723ZET6 (`BIGTREETECH SKR Octopus Pro V1.1`) motion controller (pickup synchronization, busy signals, and cycle completion — **planned for Stage 4**; not yet implemented in `MotionFirmware`).
+- Interlocking with the STM32H723ZET6 (`BIGTREETECH SKR Octopus Pro V1.1`) motion controller (pickup synchronization, busy signals, and cycle completion — Stage 4 `XZ-Firmware` interlock).
 - Emergency stop (E-STOP) hardware safety trip and fault monitoring *(industrial PLC E-Stop chain, separate from the MCU's `B1`/`PG15` firmware stop button in `docs/hardware/wiring.md`)*.
 
 ---
@@ -64,8 +64,16 @@ The PLC operates as the industrial material handling layer, responsible for:
 | **0.02** | Input | E-Stop Button | Safety Interlock (NC) |
 | **0.03** | Input | Photoelectric Sensor 1 | Inspection Trigger |
 | **0.04** | Input | Photoelectric Sensor 2 | Manipulator Station Trigger |
-| **0.05** | Input | Handshake Busy In | STM32 Manipulator In-Progress |
+| **0.05** | Input | Manipulator Ready | SKR `FAN0`/`PA8` (`ON` = Conveyor OK, `OFF` = Hold/Stop) |
 | **100.00**| Output | Conveyor Motor Contactor | Main Conveyor VFD / Relay |
 | **100.01**| Output | Inspection Trigger Out | Camera / PC Trigger |
 | **100.02**| Output | Sorting Gating Solenoid | Auxiliary Reject Pusher |
 | **100.03**| Output | Ready / Status Indicator | Tower Lamp (Green) |
+
+## 6. Stage 4 Interlock Rung Specification
+
+For CX-Programmer, implement the Stage 4 interlock as a fail-safe conveyor gate:
+
+- **Manipulator Ready input:** PLC address `0.05` receives the SKR `FAN0`/`PA8` Ready signal. `ON` means Manipulator Ready and conveyor may run; `OFF` means Hold/Stop for Busy, Fault, E-Stop, reset, or loss of Ready.
+- **PLC trigger output:** A PLC output pulse to SKR `J40`/`PC5` is `50–100 ms` via a `TIM` timer, or may be held until the Ready signal drops after the capacitor reaches the pickup station.
+- Keep conveyor motion gated by the Ready/hold signal and the PLC E-Stop chain; do not let a latched Ready output by itself resume motion after a fault or reset.

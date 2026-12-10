@@ -12,11 +12,11 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # Select which firmware profile is built as the primary "MotionFirmware" (.elf/.hex/.bin)
-# Options: "motion_diagnostics" | "stallguard_cli" | "z_bounce_emulation" | "usb_cdc" | "motion_characterization" | "as5600_tuner"
+# Options: "motion_diagnostics" | "stallguard_cli" | "z_bounce_emulation" | "usb_cdc" | "motion_characterization" | "as5600_tuner" | "xz_firmware"
 set(FIRMWARE_APP "motion_diagnostics" CACHE STRING
     "Default firmware app profile for MotionFirmware.{elf,hex,bin}")
 set_property(CACHE FIRMWARE_APP PROPERTY STRINGS
-    "motion_diagnostics" "stallguard_cli" "z_bounce_emulation" "usb_cdc" "motion_characterization" "as5600_tuner")
+    "motion_diagnostics" "stallguard_cli" "z_bounce_emulation" "usb_cdc" "motion_characterization" "as5600_tuner" "xz_firmware")
 
 # Target-side configuration parameters for motion_diagnostics profile
 option(MOTION_DIAG_BOUNDS_CONFIRMED
@@ -34,7 +34,7 @@ set(MOTION_DIAG_X_DIR_SIGN "1" CACHE STRING
 set(MOTION_DIAG_X_ENCODER_SIGN "1" CACHE STRING
     "X-axis AS5600 encoder count polarity (+1 or -1)")
 set(MOTION_DIAG_Z_DIR_SIGN "-1" CACHE STRING
-    "Z-axis STEP/DIR polarity (-1 = DIR HIGH moves UP toward home, +Z moves DOWN)")
+    "Z-axis STEP/DIR polarity (+1 or -1; hardware-dependent on coil wiring and TMC2240 GCONF.shaft — verify with low-current jog)")
 set(MOTION_DIAG_Z_ENCODER_SIGN "1" CACHE STRING
     "Z-axis AS5600 encoder count polarity (+1 or -1)")
 
@@ -204,6 +204,48 @@ if(ENABLE_SCRUTINY)
     list(APPEND AS5600_TUNER_SOURCES ${AS5600_TUNER_DIR}/Src/as5600_scrutiny_bridge.cpp)
 endif()
 
+# ---------------------------------------------------------------------------
+# App Profile 7: xz_firmware (Stage 4 release: PLC-triggered pick & place)
+# ---------------------------------------------------------------------------
+set(XZ_FW_DIR ${CMAKE_CURRENT_SOURCE_DIR}/Apps/xz_firmware)
+# HAL-agnostic pure C11 core (host-testable; CODING_STANDARD.md sec. 1.1).
+set(XZ_FW_CORE_SOURCES
+    ${XZ_FW_DIR}/Src/xz_config.c
+    ${XZ_FW_DIR}/Src/xz_kinematics.c
+    ${XZ_FW_DIR}/Src/xz_protocol.c
+    ${XZ_FW_DIR}/Src/xz_safety_io.c
+    ${XZ_FW_DIR}/Src/xz_sequencer.c
+    ${XZ_FW_DIR}/Src/xz_watchdog.c
+)
+# STM32H723 board port (includes HAL/CMSIS; vendor headers wrapped in pragmas).
+set(XZ_FW_BOARD_SOURCES
+    ${XZ_FW_DIR}/Src/xz_board.c
+)
+# Proven stallguard_cli drive-train modules reused unchanged.
+set(XZ_FW_REUSED_SOURCES
+    ${SG_DIR}/Src/app_config.c
+    ${SG_DIR}/Src/motion_profile.c
+    ${SG_DIR}/Src/stall_detect.c
+    ${SG_DIR}/Src/stepgen.c
+    ${SG_DIR}/Src/tmc_axis.c
+    ${SG_DIR}/Src/tmc_calc.c
+)
+set(XZ_FW_STRICT_WARNINGS
+    -Wall -Wextra -Werror -Wpedantic
+    -Wshadow -Wconversion -Wsign-conversion -Wdouble-promotion
+    -Wundef -Wstrict-prototypes -Wmissing-prototypes -Wold-style-definition
+    -Wswitch-enum -Wswitch-default -Wimplicit-fallthrough=3
+    -Wvla -Wcast-qual -Wnull-dereference -Wformat=2
+    -Werror=implicit-function-declaration
+    -fno-common -fno-math-errno -fstack-usage -Wstack-usage=1024
+)
+set_property(SOURCE ${XZ_FW_CORE_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
+    -std=c11 ${XZ_FW_STRICT_WARNINGS})
+# gnu11 (CMSIS inline asm) with the same warning set; vendor headers are
+# isolated with diagnostic pragmas inside xz_board.h / xz_board.c.
+set_property(SOURCE ${XZ_FW_BOARD_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
+    ${XZ_FW_STRICT_WARNINGS})
+
 # Helper function to configure any firmware executable target
 function(configure_firmware_target target_name app_profile)
     if(NOT TARGET ${target_name})
@@ -268,6 +310,18 @@ function(configure_firmware_target target_name app_profile)
             target_compile_options(${target_name} PRIVATE -gdwarf-4)
             target_link_libraries(${target_name} scrutiny-embedded)
         endif()
+    elseif(app_profile STREQUAL "xz_firmware")
+        set(app_srcs
+            ${XZ_FW_CORE_SOURCES}
+            ${XZ_FW_BOARD_SOURCES}
+            ${XZ_FW_REUSED_SOURCES}
+        )
+        set(app_inc
+            ${XZ_FW_DIR}/Inc
+            ${SG_DIR}/Inc
+        )
+        add_usb_cdc_module(${target_name})
+        target_compile_definitions(${target_name} PRIVATE USE_USB_CDC=1)
     else()
         message(FATAL_ERROR "Unknown FIRMWARE_APP profile: ${app_profile}")
     endif()
@@ -318,3 +372,4 @@ configure_firmware_target(MotionFirmware_ZBounceEmulation "z_bounce_emulation")
 configure_firmware_target(MotionFirmware_UsbCdc "usb_cdc")
 configure_firmware_target(MotionFirmware_Characterization "motion_characterization")
 configure_firmware_target(MotionFirmware_AS5600Tuner "as5600_tuner")
+configure_firmware_target(XZ-Firmware "xz_firmware")

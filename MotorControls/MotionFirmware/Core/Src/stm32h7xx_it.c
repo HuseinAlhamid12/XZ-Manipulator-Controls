@@ -55,9 +55,18 @@
 static void fault_safe_shutdown(void)
 {
   __disable_irq();
-  TMC_STEP0_GPIO_Port->BSRR = (uint32_t)TMC_STEP0_Pin << 16U;
-  TMC_STEP1_GPIO_Port->BSRR = (uint32_t)TMC_STEP1_Pin << 16U;
-  TMC_STEP2_GPIO_Port->BSRR = (uint32_t)TMC_STEP2_Pin << 16U;
+  if ((RCC->AHB4ENR & RCC_AHB4ENR_GPIOFEN) != 0U) {
+    /* Disable drivers first so dedge=1 cannot emit a 1-ustep edge while enabled. */
+    TMC_ENN0_GPIO_Port->BSRR  = (uint32_t)TMC_ENN0_Pin;
+    TMC_ENN1_GPIO_Port->BSRR  = (uint32_t)TMC_ENN1_Pin;
+    TMC_STEP1_GPIO_Port->BSRR = (uint32_t)TMC_STEP1_Pin << 16U;
+    TMC_STEP2_GPIO_Port->BSRR = (uint32_t)TMC_STEP2_Pin << 16U;
+  }
+  if ((RCC->AHB4ENR & RCC_AHB4ENR_GPIOGEN) != 0U) {
+    TMC_ENN2_GPIO_Port->BSRR  = (uint32_t)TMC_ENN2_Pin;
+    TMC_STEP0_GPIO_Port->BSRR = (uint32_t)TMC_STEP0_Pin << 16U;
+  }
+  __DSB();
   fw_app_error_handler();
 }
 /* USER CODE END 0 */

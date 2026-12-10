@@ -7,7 +7,7 @@ This project uses a **single shared CubeMX `Core/` and `Drivers/` layer** ([Moti
 | Application Profile | Folder | Output Binary (`.elf` / `.hex` / `.bin`) | Description |
 | :--- | :--- | :--- | :--- |
 | **`motion_diagnostics`** *(default)* | [`Apps/motion_diagnostics/`](Apps/motion_diagnostics/README.md) | `MotionFirmware_Diagnostics.*` *(and default `MotionFirmware.*`)* | Binary-only `USART2` (`PD5`/`PD6`) DMA vision pick executor (`0x01..0x04`), single-end StallGuard4 homing (Z then X), 1 MHz timer compare stepping (`TIM2`/`TIM5`), and 356/124/116-byte binary evidence records (`MSCNT` + unwrapped AS5600 + step counts) for the Python [`tools/diag`](tools/diag/README.md) analyzer and live `VisionSystem`. |
-| **`stallguard_cli`** | [`Apps/stallguard_cli/`](Apps/stallguard_cli/README.md) | `MotionFirmware_StallGuardCLI.*` | Interactive ASCII CLI (`USART2` + SEGGER RTT) with two-end StallGuard4 sensorless homing, full travel & encoder-ratio calibration, continuous **`soft`** and **`bounce`** cycling modes, and live closed-loop step-loss supervision. |
+| **`xz_firmware`** *(Stage 4)* | [`Apps/xz_firmware/`](Apps/xz_firmware/README.md) | `XZ-Firmware.*` | Release X/Z/theta manipulator profile with PLC interlock (`PC5`/`PA8`), vacuum `PE5`, bounded pick-and-place sequencing, binary USB-C CDC / `USART2` transport, AS5600 I2C, and IWDG supervision. |
 | **`z_bounce_emulation`** | [`Apps/z_bounce_emulation/`](Apps/z_bounce_emulation/README.md) | `MotionFirmware_ZBounceEmulation.*` | Single-axis Z StallGuard4 bounce demo + `VisionUart` binary (`0x01`/`0x02`) & legacy ASCII responder. |
 | **`usb_cdc`** *(portable module + test app)* | [`Apps/usb_cdc/`](Apps/usb_cdc/README.md) | `MotionFirmware_UsbCdc.*` | Portable, non-blocking **TinyUSB `USB_OTG_HS` CDC** module (`PA11`/`PA12`, `HSI48+CRS`, VBUS override) ready to drop into any motion profile via `add_usb_cdc_module()`, plus a standalone Virtual COM verification app (`PING`/`INFO`/`STAT`/`BINTEST`). |
 | **`motion_characterization`** | [`Apps/motion_characterization/`](Apps/motion_characterization/README.md) | `MotionFirmware_Characterization.*` | Isolated, passive-by-default metrology firmware over native USB-C CDC for encoder, SPI, and step/axis characterization (`motion-characterize` CLI). |
@@ -32,13 +32,13 @@ This project uses a **single shared CubeMX `Core/` and `Drivers/` layer** ([Moti
 | **SWD + SEGGER RTT** | `SYS_JTMS-SWDIO` / `SYS_JTCK-SWCLK` | `PA13` (SWDIO), `PA14` (SWCLK) | **`J72` (`SWD`)** 5-pin header (`3V3`, `SWDIO`, `GND`, `SWCLK`, `RST`) |
 
 > [!NOTE]
-> The Octopus Pro `PROBE` input (`PC5`) described in [`docs/hardware/wiring.md`](../../docs/hardware/wiring.md) is **not** configured or read in `MotionFirmware` yet. `TMC_*2` (`MOTOR2_1`) is configured at reset with `ENN2` (`PG5`) and `CS2` (`PC6`) HIGH (disabled) and no active motion profile.
+> The Octopus Pro `PROBE` input (`PC5`) is configured by `XZ-Firmware` for the PLC interlock. It remains unconfigured in profiles that do not implement `xz_firmware`. `TMC_*2` (`MOTOR2_1`) is configured at reset with `ENN2` (`PG5`) and `CS2` (`PC6`) HIGH (disabled) and no active motion profile.
 
 ---
 
 ## 2. Building All Firmware Targets
 
-A single CMake build compiles the shared STM32H7 HAL once and produces `.elf`, `.hex`, and `.bin` images for **all six profiles** side-by-side in `build/<Preset>/` (`MotionFirmware_Diagnostics.*`, `MotionFirmware_StallGuardCLI.*`, `MotionFirmware_ZBounceEmulation.*`, `MotionFirmware_UsbCdc.*`, `MotionFirmware_Characterization.*`, and `MotionFirmware_AS5600Tuner.*`), while copying the selected preset's default profile to `MotionFirmware.*`:
+A single CMake build compiles the shared STM32H7 HAL once and produces `.elf`, `.hex`, and `.bin` images for **all application profiles** in `build/<Preset>/` (`MotionFirmware_Diagnostics.*`, `MotionFirmware_StallGuardCLI.*`, `XZ-Firmware.*`, `MotionFirmware_ZBounceEmulation.*`, `MotionFirmware_UsbCdc.*`, `MotionFirmware_Characterization.*`, and `MotionFirmware_AS5600Tuner.*`), while copying the selected preset's default profile to `MotionFirmware.*`:
 
 ```powershell
 # Default preset (MotionFirmware.hex = motion_diagnostics; Release preset also available):

@@ -26,6 +26,18 @@ CompileFlags:
 
 ---
 If:
+  PathMatch: Apps/xz_firmware/tests/.*
+CompileFlags:
+  CompilationDatabase: "build/host-xz"
+
+---
+If:
+  PathMatch: Apps/xz_firmware/(Inc|Src)/.*
+CompileFlags:
+  CompilationDatabase: "build/Debug-XZFirmware"
+
+---
+If:
   PathMatch: Core/Inc/stm32h7xx_hal_conf\.h
 CompileFlags:
   Add: ["-include", "stm32h7xx_hal_def.h"]

@@ -8,6 +8,8 @@ md_tests := "MotorControls/MotionFirmware/Apps/motion_diagnostics/Tests"
 md_build := "MotorControls/MotionFirmware/build/host-diagnostics"
 sg_tests := "MotorControls/MotionFirmware/Apps/stallguard_cli/tests"
 sg_build := "MotorControls/MotionFirmware/build/host-stallguard"
+xz_tests := "MotorControls/MotionFirmware/Apps/xz_firmware/tests"
+xz_build := "MotorControls/MotionFirmware/build/host-xz"
 as5600_dir := "MotorControls/Drivers/AS5600"
 as5600_build := "MotorControls/MotionFirmware/build/host-as5600"
 tmc_tests := "MotorControls/Drivers/TMC2240-Driver/Tests"
@@ -56,7 +58,7 @@ fw-build preset="Debug" *args="":
     cmake --build --preset {{preset}} {{args}}
 
 # Configure and run all C host unit test suites
-test-host: test-host-mc test-host-diag test-host-sg
+test-host: test-host-mc test-host-diag test-host-sg test-host-xz
 
 # Run motion_characterization C host tests
 test-host-mc:
@@ -76,6 +78,12 @@ test-host-sg:
     cmake --build {{sg_build}}
     ctest --test-dir {{sg_build}} --output-on-failure
 
+# Run XZ-Firmware Stage 4 C host unit tests
+test-host-xz:
+    cmake -S {{xz_tests}} -B {{xz_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    cmake --build {{xz_build}}
+    ctest --test-dir {{xz_build}} --output-on-failure
+
 # Refresh all compile_commands.json databases for clangd
 lsp-refresh: (fw-configure "Debug")
     cmake -S {{mc_tests}} -B {{mc_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
@@ -83,6 +91,7 @@ lsp-refresh: (fw-configure "Debug")
     cmake -S {{sg_tests}} -B {{sg_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
     cmake -S {{as5600_dir}} -B {{as5600_build}} -G Ninja -DAS5600_BUILD_TESTS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
     cmake -S {{tmc_tests}} -B {{tmc_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+    cmake -S {{xz_tests}} -B {{xz_build}} -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
 # Run clangd diagnostic check on a single C/C++ file
 clangd-check file:
