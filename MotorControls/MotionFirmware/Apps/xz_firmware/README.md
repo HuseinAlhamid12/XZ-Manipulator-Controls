@@ -32,6 +32,19 @@ cmake --build --preset Release-XZFirmware --target XZ-Firmware
 just test-host-xz
 ```
 
+## Diagnostics over SEGGER RTT (Channel 0 NDJSON)
+
+`xz_board.c` emits probe-agnostic, non-blocking (`SEGGER_RTT_MODE_NO_BLOCK_SKIP`, `4096`-byte up-buffer) line-delimited JSON on RTT Channel 0 from the main superloop only. The same firmware works with SEGGER J-Link (`JLinkRTTClient` / `rtt-bridge jlink`), `probe-rs attach`, or OpenOCD `rtt server`.
+
+| `ev` | Trigger | Fields |
+| :--- | :--- | :--- |
+| `boot` | Once at `fw_app_init()` | `t`, `usb`, `cfg_ok`, `dry`, `bounds`, `x_drv`, `z_drv`, `r_drv` |
+| `cmd` | Valid 18 B host frame | `t`, `src` (`"usb"`\|`"uart"`), `type`, `obj`, `cls`, `x`, `y`, `ang`, `corr` |
+| `rx_err` | Parser CRC/format error | `t`, `src`, `kind` (`"crc"`\|`"fmt"`), `crc_n`, `fmt_n` |
+| `reply` | Every `D3 7E` TX frame | `t`, `rec` (`129`/`130`/`131`), `len`, `ok`, `seq`, `st`, `faults` |
+| `state` | State, fault, PLC, vacuum, or E-Stop edge | `t`, `from`, `to`, `faults`, `homed`, `estop`, `plc`, `vac` |
+| `stat` | Periodic (`XZ_BOARD_RTT_STAT_MS`, default `1000 ms`, `0` disables) | `t`, `st`, `faults`, `homed`, `x_st`, `z_st`, `x_enc`, `z_enc`, `x_agc`, `z_agc`, `x_drv`, `z_drv`, `usb_up`, `rx_ok`, `rx_err`, `rej`, `drops`, `rtt_drops` |
+
 ## Pre-hardware bring-up checklist
 
 - **Open hardware item (M0 — Z/R direction):** Z homing direction is unverified (`XZ_BOARD_Z_INVERT_DIR = 0` vs `stallguard_cli` `invert_dir=true`); a wrong sign drives Z toward the conveyor. Jog Z and R at low current first to confirm physical direction before the first Z home.

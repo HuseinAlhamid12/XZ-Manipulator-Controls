@@ -39,6 +39,10 @@
 #include "stepgen.h"
 #include "tmc_axis.h"
 #include "usb_cdc_port.h"
+#include "SEGGER_RTT.h"
+
+#include <inttypes.h>
+#include <stdio.h>
 
 #include <math.h>
 #include <string.h>
@@ -123,6 +127,7 @@ _Static_assert(XZ_REPLY_MAX_LEN <= UINT16_MAX, "reply length must fit a TX slot 
 #define LED_IDLE_ON_MS          60U
 
 #define US_PER_S                1000000U
+#define RTT_LINE_MAX            512U
 
 /* ---- Types ------------------------------------------------------------------ */
 
@@ -262,6 +267,14 @@ static uint32_t g_t_tmc_probe_ms;
 static uint8_t g_enc_health_rr;
 static uint8_t g_tmc_health_rr;
 static uint32_t g_cycles_per_us = 1U;
+static char g_rtt_line[RTT_LINE_MAX];
+static uint32_t g_t_rtt_stat_ms;
+static xz_state_t g_rtt_last_state;
+static uint32_t g_rtt_last_faults;
+static bool g_rtt_last_plc;
+static bool g_rtt_last_vac;
+static bool g_rtt_last_estop;
+static uint32_t g_rtt_drops;
 
 /* E-Stop: set by EXTI ISR, consumed by the main loop. */
 static volatile bool g_estop_latched;
@@ -1138,13 +1151,98 @@ static void uart_isr(void)
     __DSB();
 }
 
+/* ---- SEGGER RTT Ch 0 NDJSON telemetry (probe-agnostic, main loop only) -------- */
+
+static const char *rtt_state_name(xz_state_t st)
+{
+    switch (st) {
+    case XZ_STATE_BOOT:            return "BOOT";
+    case XZ_STATE_UNHOMED:         return "UNHOMED";
+    case XZ_STATE_HOMING_Z:        return "HOMING_Z";
+    case XZ_STATE_HOMING_X:        return "HOMING_X";
+    case XZ_STATE_READY:           return "READY";
+    case XZ_STATE_WAIT_PLC:        return "WAIT_PLC";
+    case XZ_STATE_MOVE_X_PICK:     return "MOVE_X_PICK";
+    case XZ_STATE_MOVE_Z_PICK_DOWN:return "MOVE_Z_PICK_DOWN";
+    case XZ_STATE_VACUUM_GRIP:     return "VACUUM_GRIP";
+    case XZ_STATE_MOVE_Z_PICK_UP:  return "MOVE_Z_PICK_UP";
+    case XZ_STATE_ROTATE_R:        return "ROTATE_R";
+    case XZ_STATE_MOVE_X_PLACE:    return "MOVE_X_PLACE";
+    case XZ_STATE_MOVE_Z_PLACE_DOWN:return "MOVE_Z_PLACE_DOWN";
+    case XZ_STATE_VACUUM_RELEASE:  return "VACUUM_RELEASE";
+    case XZ_STATE_MOVE_Z_PLACE_UP: return "MOVE_Z_PLACE_UP";
+    case XZ_STATE_RETURN_STANDBY:  return "RETURN_STANDBY";
+    case XZ_STATE_FAULT:           return "FAULT";
+    case XZ_STATE_ESTOP:           return "ESTOP";
+    default:                       return "UNKNOWN";
+    }
+}
+
+static void rtt_emit(int len)
+{
+    if ((len <= 0) || ((size_t)len >= sizeof(g_rtt_line))) {
+        ++g_rtt_drops;
+        return;
+    }
+    if (SEGGER_RTT_Write(0U, g_rtt_line, (unsigned int)len) < (unsigned int)len) {
+        ++g_rtt_drops;
+    }
+}
+
+static void rtt_log_cmd(uint32_t now_ms, const char *src, const xz_cmd_t *cmd)
+{
+    const int n = snprintf(
+        g_rtt_line, sizeof(g_rtt_line),
+        "{\"t\":%" PRIu32 ",\"ev\":\"cmd\",\"src\":\"%s\",\"type\":%u,"
+        "\"obj\":%u,\"cls\":%u,\"x\":%" PRId16 ",\"y\":%" PRId16 ","
+        "\"ang\":%u,\"corr\":%" PRId16 "}\n",
+        now_ms, src, (unsigned int)cmd->command_type, (unsigned int)cmd->obj_id,
+        (unsigned int)cmd->class_id, cmd->x_01mm, cmd->y_01mm,
+        (unsigned int)cmd->angle_01deg, cmd->corr_01deg);
+    rtt_emit(n);
+}
+
+static void rtt_log_rx_err(uint32_t now_ms, const char *src, const char *kind,
+                           const xz_proto_parser_t *p)
+{
+    const int n = snprintf(
+        g_rtt_line, sizeof(g_rtt_line),
+        "{\"t\":%" PRIu32 ",\"ev\":\"rx_err\",\"src\":\"%s\",\"kind\":\"%s\","
+        "\"crc_n\":%" PRIu32 ",\"fmt_n\":%" PRIu32 "}\n",
+        now_ms, src, kind, p->crc_errors, p->format_errors);
+    rtt_emit(n);
+}
+
+static void rtt_log_reply(uint32_t now_ms, uint8_t rec_type, size_t len, bool queued)
+{
+    const int n = snprintf(
+        g_rtt_line, sizeof(g_rtt_line),
+        "{\"t\":%" PRIu32 ",\"ev\":\"reply\",\"rec\":%u,\"len\":%u,"
+        "\"ok\":%u,\"seq\":%" PRIu32 ",\"st\":\"%s\",\"faults\":%" PRIu32 "}\n",
+        now_ms, (unsigned int)rec_type, (unsigned int)len, queued ? 1U : 0U,
+        g_seq.record_seq, rtt_state_name(g_seq.state), g_seq.faults);
+    rtt_emit(n);
+}
+
 /* ---- Host command intake ------------------------------------------------------- */
 
-static void feed_byte(xz_proto_parser_t *p, uint8_t byte, uint32_t now_ms)
+static void feed_byte(xz_proto_parser_t *p, const char *src, uint8_t byte, uint32_t now_ms)
 {
     xz_cmd_t cmd = {0};
-    if (xz_proto_parser_feed(p, byte, now_ms, &cmd) == XZ_PROTO_FRAME_OK) {
+    switch (xz_proto_parser_feed(p, byte, now_ms, &cmd)) {
+    case XZ_PROTO_FRAME_OK:
+        rtt_log_cmd(now_ms, src, &cmd);
         xz_seq_submit(&g_seq, &cmd, now_ms);
+        break;
+    case XZ_PROTO_CRC_ERR:
+        rtt_log_rx_err(now_ms, src, "crc", p);
+        break;
+    case XZ_PROTO_FORMAT_ERR:
+        rtt_log_rx_err(now_ms, src, "fmt", p);
+        break;
+    case XZ_PROTO_NONE:
+    default:
+        break;
     }
 }
 
@@ -1156,7 +1254,7 @@ static void comms_service(uint32_t now_ms)
         for (uint32_t chunk = 0U; chunk < USB_RX_CHUNKS_PER_POLL; ++chunk) {
             const uint32_t n = usb_cdc_port_read(buf, USB_RX_CHUNK);
             for (uint32_t i = 0U; i < n; ++i) {
-                feed_byte(&g_parser_usb, buf[i], now_ms);
+                feed_byte(&g_parser_usb, "usb", buf[i], now_ms);
             }
             if (n < USB_RX_CHUNK) {
                 break;
@@ -1173,7 +1271,7 @@ static void comms_service(uint32_t now_ms)
         const uint8_t byte = g_uart_rx_buf[tail & (UART_RX_CAPACITY - 1U)];
         __DMB(); /* byte consumed before the slot is released */
         g_uart_rx_tail = tail + 1U;
-        feed_byte(&g_parser_uart, byte, now_ms);
+        feed_byte(&g_parser_uart, "uart", byte, now_ms);
     }
     xz_proto_parser_tick(&g_parser_usb, now_ms);
     xz_proto_parser_tick(&g_parser_uart, now_ms);
@@ -1308,6 +1406,7 @@ static bool op_emit_reply(void *ctx, const uint8_t *frame, size_t len)
         queued = usb_cdc_port_write_all(frame, (uint32_t)len, XZ_BOARD_USB_TX_TIMEOUT_MS)
             || queued;
     }
+    rtt_log_reply(HAL_GetTick(), (len > 3U) ? frame[3] : 0U, len, queued);
     return queued;
 }
 
@@ -1355,6 +1454,82 @@ static void op_fill_status_hw(void *ctx, xz_diag_status_t *status)
     status->z_home_offset_counts = (int32_t)sz.ref_counts;
     status->x_health_age_ms = age_ms_u16(sx.health_seen, now_ms, sx.health_ms);
     status->z_health_age_ms = age_ms_u16(sz.health_seen, now_ms, sz.health_ms);
+}
+
+static void rtt_log_boot(uint32_t now_ms)
+{
+    const int n = snprintf(
+        g_rtt_line, sizeof(g_rtt_line),
+        "{\"t\":%" PRIu32 ",\"ev\":\"boot\",\"usb\":%u,\"cfg_ok\":%u,"
+        "\"dry\":%u,\"bounds\":%u,\"x_drv\":%u,\"z_drv\":%u,\"r_drv\":%u}\n",
+        now_ms, g_usb_ok ? 1U : 0U, g_seq.config_ok ? 1U : 0U,
+        g_cfg.dry_run ? 1U : 0U, g_cfg.bounds_confirmed ? 1U : 0U,
+        driver_configured(HW_X) ? 1U : 0U, driver_configured(HW_Z) ? 1U : 0U,
+        driver_configured(HW_R) ? 1U : 0U);
+    rtt_emit(n);
+}
+
+static void rtt_log_state(uint32_t now_ms, xz_state_t from, xz_state_t to,
+                          bool estop, bool plc, bool vac)
+{
+    const int n = snprintf(
+        g_rtt_line, sizeof(g_rtt_line),
+        "{\"t\":%" PRIu32 ",\"ev\":\"state\",\"from\":\"%s\",\"to\":\"%s\","
+        "\"faults\":%" PRIu32 ",\"homed\":%u,\"estop\":%u,\"plc\":%u,\"vac\":%u}\n",
+        now_ms, rtt_state_name(from), rtt_state_name(to), g_seq.faults,
+        (unsigned int)g_seq.homed_mask, estop ? 1U : 0U, plc ? 1U : 0U,
+        vac ? 1U : 0U);
+    rtt_emit(n);
+}
+
+static void rtt_log_stat(uint32_t now_ms)
+{
+    enc_snapshot_t sx;
+    enc_snapshot_t sz;
+    encoder_snapshot(&g_enc[XZ_AXIS_X], &g_axes[HW_X], &sx);
+    encoder_snapshot(&g_enc[XZ_AXIS_Z], &g_axes[HW_Z], &sz);
+    const uint32_t rx_ok = g_parser_usb.frames_ok + g_parser_uart.frames_ok;
+    const uint32_t rx_err = g_parser_usb.crc_errors + g_parser_uart.crc_errors
+        + g_parser_usb.format_errors + g_parser_uart.format_errors;
+    const int n = snprintf(
+        g_rtt_line, sizeof(g_rtt_line),
+        "{\"t\":%" PRIu32 ",\"ev\":\"stat\",\"st\":\"%s\",\"faults\":%" PRIu32 ","
+        "\"homed\":%u,\"x_st\":%" PRId32 ",\"z_st\":%" PRId32 ","
+        "\"x_enc\":%" PRId32 ",\"z_enc\":%" PRId32 ",\"x_agc\":%u,\"z_agc\":%u,"
+        "\"x_drv\":%" PRIu32 ",\"z_drv\":%" PRIu32 ",\"usb_up\":%u,"
+        "\"rx_ok\":%" PRIu32 ",\"rx_err\":%" PRIu32 ",\"rej\":%" PRIu32 ","
+        "\"drops\":%" PRIu32 ",\"rtt_drops\":%" PRIu32 "}\n",
+        now_ms, rtt_state_name(g_seq.state), g_seq.faults,
+        (unsigned int)g_seq.homed_mask, stepgen_position(HW_X),
+        stepgen_position(HW_Z), (int32_t)sx.total_counts,
+        (int32_t)sz.total_counts, (unsigned int)sx.agc, (unsigned int)sz.agc,
+        drv_status_of(HW_X), drv_status_of(HW_Z),
+        (g_usb_ok && usb_cdc_port_is_mounted()) ? 1U : 0U, rx_ok, rx_err,
+        g_seq.rejected_commands, g_seq.tx_record_drops, g_rtt_drops);
+    rtt_emit(n);
+}
+
+static void rtt_service(uint32_t now_ms)
+{
+    const bool plc = xz_plc_in_level(&g_plc);
+    const bool vac = xz_vacuum_output(&g_seq.vacuum);
+    const bool estop = g_seq.estop_input;
+    if ((g_seq.state != g_rtt_last_state) || (g_seq.faults != g_rtt_last_faults)
+        || (plc != g_rtt_last_plc) || (vac != g_rtt_last_vac)
+        || (estop != g_rtt_last_estop)) {
+        rtt_log_state(now_ms, g_rtt_last_state, g_seq.state, estop, plc, vac);
+        g_rtt_last_state = g_seq.state;
+        g_rtt_last_faults = g_seq.faults;
+        g_rtt_last_plc = plc;
+        g_rtt_last_vac = vac;
+        g_rtt_last_estop = estop;
+    }
+#if XZ_BOARD_RTT_STAT_MS > 0U
+    if (elapsed_ms(now_ms, g_t_rtt_stat_ms) >= XZ_BOARD_RTT_STAT_MS) {
+        g_t_rtt_stat_ms = now_ms;
+        rtt_log_stat(now_ms);
+    }
+#endif
 }
 
 static const xz_seq_ops_t k_seq_ops = {
@@ -1504,6 +1679,7 @@ static void tick_service(uint32_t now_ms)
     xz_wdg_report(&g_wdg, XZ_WDG_BIT_SEQ);
 
     led_update(now_ms);
+    rtt_service(now_ms);
 }
 
 /* ---- Interrupt callbacks ---------------------------------------------------------- */
@@ -1568,6 +1744,8 @@ void fw_app_init(void)
     HAL_NVIC_SetPriority(B1_EXTI_IRQn, XZ_BOARD_IRQ_PRIO_ESTOP, 0U);
     HAL_NVIC_EnableIRQ(B1_EXTI_IRQn);
     dwt_start();
+    SEGGER_RTT_Init();
+    _SEGGER_RTT.aUp[0].Flags = SEGGER_RTT_MODE_NO_BLOCK_SKIP;
 
     init_axes();
     for (uint8_t hw = 0U; hw < HW_COUNT; ++hw) {
@@ -1609,7 +1787,15 @@ void fw_app_init(void)
     g_t_enc_health_ms = g_last_tick_ms;
     g_t_tmc_health_ms = g_last_tick_ms;
     g_t_tmc_probe_ms = g_last_tick_ms;
+    g_t_rtt_stat_ms = g_last_tick_ms;
+    g_rtt_last_state = g_seq.state;
+    g_rtt_last_faults = g_seq.faults;
+    g_rtt_last_plc = xz_plc_in_level(&g_plc);
+    g_rtt_last_vac = xz_vacuum_output(&g_seq.vacuum);
+    g_rtt_last_estop = g_seq.estop_input;
+    g_rtt_drops = 0U;
     g_initialized = true;
+    rtt_log_boot(g_last_tick_ms);
     xz_seq_emit_status(&g_seq, g_last_tick_ms); /* unsolicited boot record */
 }
 

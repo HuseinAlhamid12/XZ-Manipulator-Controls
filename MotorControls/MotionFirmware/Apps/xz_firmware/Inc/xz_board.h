@@ -167,6 +167,10 @@
 #ifndef XZ_BOARD_USB_TX_TIMEOUT_MS
 #define XZ_BOARD_USB_TX_TIMEOUT_MS  2U
 #endif
+/** Periodic RTT Ch 0 NDJSON status line period (ms; 0 disables periodic stat). */
+#ifndef XZ_BOARD_RTT_STAT_MS
+#define XZ_BOARD_RTT_STAT_MS        1000U
+#endif
 
 /* ---- NVIC priorities (lower = more urgent) ------------------------------------ */
 
