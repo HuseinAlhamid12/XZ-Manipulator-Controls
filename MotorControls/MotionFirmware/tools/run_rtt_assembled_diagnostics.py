@@ -32,6 +32,7 @@ import re
 import subprocess
 import time
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import serial
@@ -1560,7 +1561,7 @@ def run_phase_a5(
             raise RuntimeError(f"A5 park fault: {msg}")
         r_pre = parse_diag_summary("\n".join(cli.send("diag 2", 0.20)))
 
-    soak_meta = {
+    soak_meta: dict[str, Any] = {
         "cycles": 0,
         "aborted_overtemp": False,
         "r_peak_c": r_pre.get("temp_c", 0.0),

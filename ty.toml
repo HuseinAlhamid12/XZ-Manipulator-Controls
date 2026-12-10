@@ -30,6 +30,10 @@ include = [
     "MotorControls/MotionFirmware/tools/plot_rtt_500hz_sweep.py",
     "MotorControls/MotionFirmware/tools/rtt_bench_extended_to_rerun.py",
     "MotorControls/MotionFirmware/tools/rtt_diagnostics_to_rerun.py",
+    "MotorControls/MotionFirmware/tools/build_cad_glbs.py",
+    "MotorControls/MotionFirmware/tools/generate_rtt_assembled_figures.py",
+    "MotorControls/MotionFirmware/tools/rtt_assembled_to_rerun.py",
+    "docs/testing/records/as5600_post_lut_verified_20261208/proof_paper/generate_figures.py",
 ]
 
 [overrides.rules]

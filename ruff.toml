@@ -23,6 +23,7 @@ ignore = [
     "E501",   # line length handled by formatter
     "B007",   # unused loop variables in retry/test loops
     "B905",   # zip() without strict=
+    "RUF001", # ambiguous unicode chars (e.g. multiplication sign / en-dash) in strings/plot labels
     "RUF003", # ambiguous unicode chars (e.g. multiplication sign / arrows) in comments/UI
     "RUF005", # list concatenation readability
 ]
