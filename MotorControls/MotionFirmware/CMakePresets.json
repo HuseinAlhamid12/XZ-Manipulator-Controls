@@ -1,0 +1,111 @@
+{
+    "version": 3,
+    "configurePresets": [
+        {
+            "name": "default",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "toolchainFile": "${sourceDir}/cmake/gcc-arm-none-eabi.cmake",
+            "cacheVariables": {}
+        },
+        {
+            "name": "Debug",
+            "inherits": "default",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "FIRMWARE_APP": "motion_diagnostics"
+            }
+        },
+        {
+            "name": "Release",
+            "inherits": "default",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "FIRMWARE_APP": "motion_diagnostics"
+            }
+        },
+        {
+            "name": "Debug-StallGuard",
+            "inherits": "default",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "FIRMWARE_APP": "stallguard_cli"
+            }
+        },
+        {
+            "name": "Release-StallGuard",
+            "inherits": "default",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "FIRMWARE_APP": "stallguard_cli"
+            }
+        },
+        {
+            "name": "Debug-ZBounce",
+            "inherits": "default",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "FIRMWARE_APP": "z_bounce_emulation"
+            }
+        },
+        {
+            "name": "Debug-UsbCdc",
+            "inherits": "default",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "FIRMWARE_APP": "usb_cdc"
+            }
+        },
+        {
+            "name": "Debug-XZFirmware",
+            "inherits": "default",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Debug",
+                "FIRMWARE_APP": "xz_firmware"
+            }
+        },
+        {
+            "name": "Release-XZFirmware",
+            "inherits": "default",
+            "cacheVariables": {
+                "CMAKE_BUILD_TYPE": "Release",
+                "FIRMWARE_APP": "xz_firmware"
+            }
+        }
+    ],
+    "buildPresets": [
+        {
+            "name": "Debug",
+            "configurePreset": "Debug"
+        },
+        {
+            "name": "Release",
+            "configurePreset": "Release"
+        },
+        {
+            "name": "Debug-StallGuard",
+            "configurePreset": "Debug-StallGuard"
+        },
+        {
+            "name": "Release-StallGuard",
+            "configurePreset": "Release-StallGuard"
+        },
+        {
+            "name": "Debug-ZBounce",
+            "configurePreset": "Debug-ZBounce"
+        },
+        {
+            "name": "Debug-UsbCdc",
+            "configurePreset": "Debug-UsbCdc"
+        },
+        {
+            "name": "Debug-XZFirmware",
+            "configurePreset": "Debug-XZFirmware"
+        },
+        {
+            "name": "Release-XZFirmware",
+            "configurePreset": "Release-XZFirmware"
+        }
+    ]
+}

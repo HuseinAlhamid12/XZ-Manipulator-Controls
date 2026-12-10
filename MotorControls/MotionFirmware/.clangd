@@ -1,0 +1,43 @@
+CompileFlags:
+  CompilationDatabase: "build/Debug"
+
+Diagnostics:
+  Includes:
+    IgnoreHeader:
+      - "stm32f4xx_.*\\.h"
+
+---
+If:
+  PathMatch: Apps/motion_characterization/tests/.*
+CompileFlags:
+  CompilationDatabase: "build/host-characterization"
+
+---
+If:
+  PathMatch: Apps/motion_diagnostics/Tests/.*
+CompileFlags:
+  CompilationDatabase: "build/host-diagnostics"
+
+---
+If:
+  PathMatch: Apps/stallguard_cli/tests/.*
+CompileFlags:
+  CompilationDatabase: "build/host-stallguard"
+
+---
+If:
+  PathMatch: Apps/xz_firmware/tests/.*
+CompileFlags:
+  CompilationDatabase: "build/host-xz"
+
+---
+If:
+  PathMatch: Apps/xz_firmware/(Inc|Src)/.*
+CompileFlags:
+  CompilationDatabase: "build/Debug-XZFirmware"
+
+---
+If:
+  PathMatch: Core/Inc/stm32h7xx_hal_conf\.h
+CompileFlags:
+  Add: ["-include", "stm32h7xx_hal_def.h"]

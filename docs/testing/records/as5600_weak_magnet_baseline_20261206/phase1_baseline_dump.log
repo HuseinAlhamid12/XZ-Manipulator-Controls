@@ -1,0 +1,184 @@
+=== status ===
+[ 1743.366] IDLE, mode soft
+
+  Z IDLE           pos?     0.00 mm  v    +0.0 mm/s  enc raw  464  SG  99 CS  0 35.7C  cyc 0
+
+  X IDLE           pos?     0.00 mm  v    +0.0 mm/s  enc raw 3103  SG 149 CS  0 34.8C  cyc 0
+
+  R IDLE           ang     0.000 deg (+0 ustep)  MSCNT    8  SG   0 CS  0 34.8C  mv 0
+
+
+
+=== get ===
+  Z: speed=20 accel=200 margin=5 dwell=250 hspeed=12 haccel=100 retract=3 sg=80 sgratio=0.72 sgmin=40 blank=100 confirm=2 current=1000 hcurrent=600
+
+  X: speed=150 accel=1500 margin=10 dwell=250 hspeed=60 haccel=500 retract=5 sg=80 sgratio=0.72 sgmin=40 blank=100 confirm=2 current=800 hcurrent=500
+
+
+
+=== diag ===
+--- axis Z: IDLE, fault 'none', homed 0, travel 0.00 mm, soft 0.00..0.00 mm
+
+    StallGuard4: SG4 99, baseline 0, SG4_THRS 80, last stall none; encoder ratio 1.2800 (not used), peak err 0.000 mm; bounce dev 0.000/max 0.000 mm
+
+  TMC2240 #0: configured, profile HOMING, last error: ok
+
+    GCONF        (0x00) = 0x0000009C
+
+    GSTAT        (0x01) = 0x00000000
+
+    IOIN         (0x04) = 0x4001303C
+
+    DRV_CONF     (0x0A) = 0x00000021
+
+    GLOBALSCALER (0x0B) = 0x000000B5
+
+    IHOLD_IRUN   (0x10) = 0x04061212
+
+    TPOWERDOWN   (0x11) = 0x0000000A
+
+    TSTEP        (0x12) = 0x000FFFFF
+
+    TPWMTHRS     (0x13) = 0x00000000
+
+    TCOOLTHRS    (0x14) = 0x000003D1
+
+    THIGH        (0x15) = 0x00000000
+
+    MSCNT        (0x6A) = 0x000003E8
+
+    CHOPCONF     (0x6C) = 0x34410153
+
+    COOLCONF     (0x6D) = 0x00000000
+
+    DRV_STATUS   (0x6F) = 0x80004063
+
+    PWMCONF      (0x70) = 0xC40C001D
+
+    PWM_SCALE    (0x71) = 0x00010008
+
+    PWM_AUTO     (0x72) = 0x00180025
+
+    SG4_THRS     (0x74) = 0x00000350
+
+    SG4_RESULT   (0x75) = 0x00000063
+
+    SG4_IND      (0x76) = 0x420C3147
+
+    current: range 1, GS 181, IRUN 31 (1000 mA), IHOLD 15 (500 mA), home CS 18 (594 mA)
+
+    DRV_STATUS: SG 99, CS_ACTUAL 0, StealthChop standstill
+
+    chip 35.7 C, VM 23785 mV, GSTAT at init 0x00
+
+  AS5600 Z: healthy, last magnet too weak, raw 464, counts 464, STATUS 0x33 (magnet, weak), AGC 128, magnitude 1665, errors 0, recoveries 0, epoch 1
+
+--- axis X: IDLE, fault 'none', homed 0, travel 0.00 mm, soft 0.00..0.00 mm
+
+    StallGuard4: SG4 149, baseline 0, SG4_THRS 80, last stall none; encoder ratio 1.2800 (not used), peak err 0.000 mm; bounce dev 0.000/max 0.000 mm
+
+  TMC2240 #1: configured, profile HOMING, last error: ok
+
+    GCONF        (0x00) = 0x0000009C
+
+    GSTAT        (0x01) = 0x00000000
+
+    IOIN         (0x04) = 0x4001303C
+
+    DRV_CONF     (0x0A) = 0x00000021
+
+    GLOBALSCALER (0x0B) = 0x00000091
+
+    IHOLD_IRUN   (0x10) = 0x04061313
+
+    TPOWERDOWN   (0x11) = 0x0000000A
+
+    TSTEP        (0x12) = 0x000FFFFF
+
+    TPWMTHRS     (0x13) = 0x00000000
+
+    TCOOLTHRS    (0x14) = 0x000003D1
+
+    THIGH        (0x15) = 0x00000000
+
+    MSCNT        (0x6A) = 0x00000008
+
+    CHOPCONF     (0x6C) = 0x34410153
+
+    COOLCONF     (0x6D) = 0x00000000
+
+    DRV_STATUS   (0x6F) = 0x80004095
+
+    PWMCONF      (0x70) = 0xC40C001D
+
+    PWM_SCALE    (0x71) = 0x00000004
+
+    PWM_AUTO     (0x72) = 0x0018002A
+
+    SG4_THRS     (0x74) = 0x00000350
+
+    SG4_RESULT   (0x75) = 0x00000095
+
+    SG4_IND      (0x76) = 0x4B5E3250
+
+    current: range 1, GS 145, IRUN 31 (801 mA), IHOLD 15 (401 mA), home CS 19 (501 mA)
+
+    DRV_STATUS: SG 149, CS_ACTUAL 0, StealthChop standstill
+
+    chip 34.4 C, VM 23853 mV, GSTAT at init 0x00
+
+  AS5600 X: healthy, last ok, raw 3103, counts 3103, STATUS 0x27 (magnet), AGC 71, magnitude 2122, errors 0, recoveries 0, epoch 1
+
+--- slot MOTOR2_1 (Rotation Theta, TMC2240 #2, CS=PC6, STEP=PF11, DIR=PG3, ENN=PG5): pos 0.000 deg (+0 ustep), moves 0
+
+  TMC2240 #2: configured, profile RUN, last error: ok
+
+    GCONF        (0x00) = 0x0000009C
+
+    GSTAT        (0x01) = 0x00000000
+
+    IOIN         (0x04) = 0x4001303C
+
+    DRV_CONF     (0x0A) = 0x00000021
+
+    GLOBALSCALER (0x0B) = 0x000000B5
+
+    IHOLD_IRUN   (0x10) = 0x04061F0F
+
+    TPOWERDOWN   (0x11) = 0x0000000A
+
+    TSTEP        (0x12) = 0x000FFFFF
+
+    TPWMTHRS     (0x13) = 0x000002DC
+
+    TCOOLTHRS    (0x14) = 0x00000000
+
+    THIGH        (0x15) = 0x00000000
+
+    MSCNT        (0x6A) = 0x00000008
+
+    CHOPCONF     (0x6C) = 0x34410153
+
+    COOLCONF     (0x6D) = 0x00000000
+
+    DRV_STATUS   (0x6F) = 0x81004000
+
+    PWMCONF      (0x70) = 0xC40C001D
+
+    PWM_SCALE    (0x71) = 0x00000000
+
+    PWM_AUTO     (0x72) = 0x0000001D
+
+    SG4_THRS     (0x74) = 0x00000350
+
+    SG4_RESULT   (0x75) = 0x00000000
+
+    SG4_IND      (0x76) = 0x00000000
+
+    current: range 1, GS 181, IRUN 31 (1000 mA), IHOLD 15 (500 mA), home CS 18 (594 mA)
+
+    DRV_STATUS: SG 0, CS_ACTUAL 0, StealthChop standstill STALL
+
+    chip 34.8 C, VM 23775 mV, GSTAT at init 0x00
+
+  console dropped 94298 bytes, usb connected, step timer 200000000 Hz

@@ -1,0 +1,3 @@
+[LUT] sector3 addr=0x08060000 state=VALID slot=1/120 axis_mask=0x03 seq=2 x_saved=1 z_saved=1
+[LUT] axis=Z store_slot=1 active=yes src=flash crc=0x9ED869BB monotone=1 vel_dps=-0.00
+[LUT] axis=X store_slot=0 active=yes src=flash crc=0x52123795 monotone=1 vel_dps=-0.55

@@ -1,0 +1,245 @@
+# ==============================================================================
+# .gitignore - XZ Manipulator Controls
+# Multi-subsystem repository:
+#   - Embedded C/C++ & STM32 Firmware (CMake, STM32CubeIDE, J-Link)
+#   - Vision System (Python, YOLO / Ultralytics, OpenCV, ESP32)
+#   - PLC Ladder Logic (Omron CX-Programmer)
+#   - Hardware / PCB Design (KiCad 9 / 10)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Embedded C/C++ & STM32 Build Outputs
+# ------------------------------------------------------------------------------
+# Build directories
+build/
+build*/
+cmake-build-*/
+.build/
+__cmake_systeminformation/
+_deps/
+bin/
+out/
+
+# CMake cache, presets, and temporary files
+CMakeUserPresets.json
+compile_commands.json
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CMakeScripts/
+Testing/Temporary/
+Makefile
+*.ninja
+*.ninja_log
+*.ninja_deps
+CPackConfig.cmake
+CPackSourceConfig.cmake
+
+# Compiler intermediate & object files
+*.o
+*.obj
+*.d
+*.su
+
+# Static & dynamic libraries
+*.a
+*.lib
+*.so
+*.dll
+*.dylib
+
+# Linker map & listing files
+*.map
+*.list
+*.lst
+
+# Binary images (firmware builds)
+*.elf
+*.hex
+*.bin
+*.axf
+*.srec
+
+# Preserve audited diagnostic release binaries
+!legacy/TMC2240-Driver/firmware/*.bin
+!legacy/TMC2240-Driver/firmware/*.hex
+!legacy/TMC2240-Driver/firmware/*.elf
+
+# Test coverage & profiling
+*.gcda
+*.gcno
+*.gcov
+*.profraw
+*.profdata
+
+# Static analysis & diagnostics
+*.dump
+*.ctu-info
+cppcheck-build-dir/
+cppcheck-result.xml
+
+# Clang / Language Server caches
+.cache/
+
+# J-Link & Debugger logs
+JLink.log
+JLinkExe.log
+JLinkGDBServer*.log
+openocd.log
+gdb.txt
+.gdb_history
+
+# ------------------------------------------------------------------------------
+# 2. STM32CubeIDE & Eclipse
+# ------------------------------------------------------------------------------
+.metadata/
+Debug/
+Release/
+*.launch
+.settings/
+
+# ------------------------------------------------------------------------------
+# 3. Vision System (Python & Machine Learning)
+# ------------------------------------------------------------------------------
+# Environment configurations & secrets
+.env
+.env.*
+!.env.example
+
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.cache
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# Packaging & distribution
+dist/
+*.egg-info/
+.eggs/
+
+# Testing & linting caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+
+# Jupyter Notebooks
+.ipynb_checkpoints/
+
+# Datasets & Model Artifacts
+02_Dataset/
+03_Models/
+runs/
+*.pt
+*.pth
+*.onnx
+*.engine
+*.tflite
+*.weights
+
+# Large test videos and annotated output images
+*.mp4
+*.avi
+*.mov
+*.mkv
+**/05_Hasil_Pengujian/**/annotated_images/
+**/05_Hasil_Pengujian/video_test_results/
+**/05_Hasil_Pengujian/sample_images_results/annotated_images/
+**/05_Hasil_Pengujian/offline_batch_results/annotated_images/
+**/05_Hasil_Pengujian/frame_read_test/
+
+# ------------------------------------------------------------------------------
+# 4. PLC / Omron CX-Programmer
+# ------------------------------------------------------------------------------
+*.bak
+*.bkp
+*.opt
+
+# ------------------------------------------------------------------------------
+# 5. IDEs & Editors
+# ------------------------------------------------------------------------------
+.vscode/
+.idea/
+.zed/*
+!.zed/tasks.json
+!.zed/settings.json
+*.swp
+*.swo
+*~
+.*.sw[a-p]
+
+# ------------------------------------------------------------------------------
+# 6. Operating System Files
+# ------------------------------------------------------------------------------
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+._*
+$RECYCLE.BIN/
+*.lnk
+
+# ------------------------------------------------------------------------------
+# 7. General Logs & Temporaries
+# ------------------------------------------------------------------------------
+*.log
+!**/validated-run.log
+!docs/testing/records/**/*.log
+*.tmp
+*.temp
+*.crash
+*.stackdump
+
+# ------------------------------------------------------------------------------
+# 8. KiCad Hardware / PCB Design (Hardware/)
+# ------------------------------------------------------------------------------
+# KiCad 10 local file history (contains nested .git repo)
+**/.history/
+
+# Automatic backup archives & autosaves
+*-backups/
+_autosave-*
+*-save.pro
+*-save.kicad_pcb
+~*
+
+# KiCad local UI state, lock files, and footprint cache
+*.kicad_prl
+*.lck
+fp-info-cache
+#Sym-lib-table-lock
+#Fp-lib-table-lock
+
+# Python test artifacts
+.pytest-artifacts/
+.pytest_cache/
+MotorControls/tests/emulation/test_results.json
+
+
+# ------------------------------------------------------------------------------
+# 9. MATLAB & Simulink (MotorControls/matlab/)
+# ------------------------------------------------------------------------------
+slprj/
+sfprj/
+*.asv
+*.autosave
+*.slxc
+*.slx.r20*
+*.slx.autosave
+*.mdl.r20*
+*.mex*
+*.mat
+*.fig

@@ -1,0 +1,150 @@
+[
+  {
+    "label": "Build (Debug)",
+    "command": "cmake",
+    "args": ["--build", "--preset", "Debug"],
+    "tags": ["build"]
+  },
+  {
+    "label": "Build (Release)",
+    "command": "cmake",
+    "args": ["--build", "--preset", "Release"],
+    "tags": ["build"]
+  },
+  {
+    "label": "Rebuild (Debug)",
+    "command": "cmake",
+    "args": ["--build", "--preset", "Debug", "--clean-first"],
+    "tags": ["build"]
+  },
+  {
+    "label": "CMake: Configure (Debug)",
+    "command": "cmake",
+    "args": ["--preset", "Debug"],
+    "tags": ["cmake"]
+  },
+  {
+    "label": "CMake: Configure (Release)",
+    "command": "cmake",
+    "args": ["--preset", "Release"],
+    "tags": ["cmake"]
+  },
+  {
+    "label": "Host tests: StallGuard CLI",
+    "command": "cmake -S Apps/stallguard_cli/tests -B Apps/stallguard_cli/tests/build-host -G Ninja -DCMAKE_C_COMPILER=clang && cmake --build Apps/stallguard_cli/tests/build-host && ctest --test-dir Apps/stallguard_cli/tests/build-host --output-on-failure",
+    "tags": ["test"]
+  },
+  {
+    "label": "Host tests: Motion Diagnostics",
+    "command": "powershell -ExecutionPolicy Bypass -File Apps/motion_diagnostics/Tests/run_tests.ps1",
+    "tags": ["test"]
+  },
+  {
+    "label": "Clean",
+    "command": "cmake",
+    "args": ["--build", "--preset", "Debug", "--target", "clean"],
+    "tags": ["clean"]
+  },
+  {
+    "label": "Flash (J-Link) — Default Profile",
+    "command": "C:/tools/jlink/JLink.exe",
+    "args": [
+      "-device",
+      "STM32H723ZE",
+      "-if",
+      "SWD",
+      "-speed",
+      "4000",
+      "-autoconnect",
+      "1",
+      "-CommanderScript",
+      "flash.jlink"
+    ],
+    "tags": ["flash"]
+  },
+  {
+    "label": "Flash: Motion Diagnostics (J-Link)",
+    "command": "C:/tools/jlink/JLink.exe",
+    "args": [
+      "-device",
+      "STM32H723ZE",
+      "-if",
+      "SWD",
+      "-speed",
+      "4000",
+      "-autoconnect",
+      "1",
+      "-CommanderScript",
+      "flash_diagnostics.jlink"
+    ],
+    "tags": ["flash"]
+  },
+  {
+    "label": "Flash: StallGuard CLI (J-Link)",
+    "command": "C:/tools/jlink/JLink.exe",
+    "args": [
+      "-device",
+      "STM32H723ZE",
+      "-if",
+      "SWD",
+      "-speed",
+      "4000",
+      "-autoconnect",
+      "1",
+      "-CommanderScript",
+      "flash_stallguard_cli.jlink"
+    ],
+    "tags": ["flash"]
+  },
+  {
+    "label": "Flash: Z-Bounce Emulation (J-Link)",
+    "command": "C:/tools/jlink/JLink.exe",
+    "args": [
+      "-device",
+      "STM32H723ZE",
+      "-if",
+      "SWD",
+      "-speed",
+      "4000",
+      "-autoconnect",
+      "1",
+      "-CommanderScript",
+      "flash_zbounce.jlink"
+    ],
+    "tags": ["flash"]
+  },
+  {
+    "label": "Reset MCU (J-Link)",
+    "command": "C:/tools/jlink/JLink.exe",
+    "args": [
+      "-device",
+      "STM32H723ZE",
+      "-if",
+      "SWD",
+      "-speed",
+      "4000",
+      "-autoconnect",
+      "1",
+      "-CommanderScript",
+      "reset.jlink"
+    ],
+    "tags": ["reset"]
+  },
+  {
+    "label": "Start J-Link GDB Server",
+    "command": "C:/tools/jlink/JLinkGDBServerCL.exe",
+    "args": [
+      "-select",
+      "USB",
+      "-device",
+      "STM32H723ZE",
+      "-endian",
+      "little",
+      "-if",
+      "SWD",
+      "-speed",
+      "4000"
+    ],
+    "tags": ["debug"]
+  }
+]

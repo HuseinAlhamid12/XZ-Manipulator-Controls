@@ -1,0 +1,34 @@
+{
+  "before_dir": "docs\\testing\\records\\as5600_x_fixed_enclosure_20261208",
+  "after_dir": "docs\\testing\\records\\as5600_post_lut_verified_20261208",
+  "axes": {
+    "x": {
+      "flash_lut_crc32": "0x52123795",
+      "stage3_pre_lut_p2p_deg": 1.807,
+      "stage3_pre_lut_rms_deg": 0.4601,
+      "same_sweep_uncal_p2p_deg": 1.6093,
+      "same_sweep_uncal_rms_deg": 0.4176,
+      "offline_sim_post_lut_p2p_deg": 0.2039,
+      "empirical_post_lut_p2p_deg": 0.2109,
+      "empirical_post_lut_rms_deg": 0.0398,
+      "empirical_post_lut_linear_pm_mm": 0.01172,
+      "reduction_p2p_vs_stage3": 8.57,
+      "reduction_p2p_same_sweep": 7.63,
+      "reduction_rms_vs_stage3": 11.56
+    },
+    "z": {
+      "flash_lut_crc32": "0x9ED869BB",
+      "stage3_pre_lut_p2p_deg": 1.0055,
+      "stage3_pre_lut_rms_deg": 0.2773,
+      "same_sweep_uncal_p2p_deg": 0.9835,
+      "same_sweep_uncal_rms_deg": 0.2696,
+      "offline_sim_post_lut_p2p_deg": 0.2074,
+      "empirical_post_lut_p2p_deg": 0.1723,
+      "empirical_post_lut_rms_deg": 0.0388,
+      "empirical_post_lut_linear_pm_mm": 0.00191,
+      "reduction_p2p_vs_stage3": 5.84,
+      "reduction_p2p_same_sweep": 5.71,
+      "reduction_rms_vs_stage3": 7.15
+    }
+  }
+}

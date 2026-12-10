@@ -1,0 +1,10 @@
+{
+  "languages": {
+    "Python": {
+      "language_servers": ["ty", "ruff", "!basedpyright", "!pyright"]
+    },
+    "XML": {
+      "language_servers": ["!lemminx"]
+    }
+  }
+}
